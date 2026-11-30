@@ -13,6 +13,7 @@ import type { AgendaEntity } from '@/types/entity'
 
 import NeedsReview from '../NeedsReview'
 import KanBan from '../kanban/KanBan'
+import taskCardStyles from '../kanban/taskCard/taskCard.module.less'
 import TimeBox from '../timebox/TimeBox'
 import WorkingHoursModal from '../timebox/WorkingHoursModal'
 import Calendar from './Calendar'
@@ -123,13 +124,17 @@ test('a saved move onto a full day updates every view and turning the limit off 
     </Provider>,
   )
   const highlighted = () => container.querySelectorAll('.task-over-daily-limit')
+  const crosshatched = () => container.querySelectorAll(`.${taskCardStyles.dailyLimitCrosshatch}`)
   const review = within(screen.getByRole('region', { name: 'Needs review' }))
   expect(highlighted()).toHaveLength(0)
+  expect(crosshatched()).toHaveLength(0)
 
   fireEvent.click(screen.getByRole('button', { name: 'Move task to today' }))
   await waitFor(() => expect(highlighted()).toHaveLength(3))
   expect(updateBlock).toHaveBeenCalledWith('moved', expect.stringContaining(today.format('YYYY-MM-DD')))
   expect(highlighted()[0]).toHaveClass('bg-red-900')
+  expect(highlighted()[0]).toHaveClass(taskCardStyles.dailyLimitCrosshatch)
+  expect(crosshatched()).toHaveLength(1)
   expect(highlighted()[1]).toHaveClass('!bg-red-900')
   expect(highlighted()[2]).toHaveClass('!bg-red-900')
   expect(screen.getByRole('button', { name: 'Moved task · Daily task limit exceeded' })).toBeVisible()

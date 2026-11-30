@@ -20,6 +20,7 @@ import { cn } from '@/util/util'
 import Group from '../../Group'
 import TaskModal from '../../modals/TaskModal'
 import Toolbar from './Toolbar'
+import styles from './taskCard.module.less'
 
 const TaskCard = ({
   task,
@@ -96,6 +97,7 @@ const TaskCard = ({
           // 循环任务及多天任务不能拖拽
           'droppable-task-element': canMove && !isMultipleDays && !noStart,
         },
+        overDailyLimit && styles.dailyLimitCrosshatch,
       )}
       data-event={JSON.stringify({
         id: task.id,
