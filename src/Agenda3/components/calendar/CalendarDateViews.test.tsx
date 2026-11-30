@@ -138,17 +138,17 @@ test('a saved move onto a full day updates every view and turning the limit off 
   expect(highlighted()[1]).toHaveClass('!bg-red-900')
   expect(highlighted()[2]).toHaveClass('!bg-red-900')
   expect(screen.getByRole('button', { name: 'Moved task · Daily task limit exceeded' })).toBeVisible()
-  expect(review.getByText('Over daily limit (1)')).toBeVisible()
+  expect(review.getByRole('tab', { name: 'Overload (1)', selected: true })).toBeVisible()
   expect(review.getByText('Moved task')).toBeVisible()
 
   fireEvent.click(screen.getByRole('button', { name: 'Increase limit' }))
   expect(highlighted()).toHaveLength(0)
-  expect(review.getByText('No tasks need review')).toBeVisible()
+  expect(within(review.getByRole('tabpanel')).getByText('No tasks need review')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Restore limit' }))
   expect(highlighted()).toHaveLength(3)
   fireEvent.click(screen.getByRole('button', { name: 'Disable limit' }))
   expect(highlighted()).toHaveLength(0)
-  expect(review.getByText('No tasks need review')).toBeVisible()
+  expect(within(review.getByRole('tabpanel')).getByText('No tasks need review')).toBeVisible()
 })
 
 function Controls() {

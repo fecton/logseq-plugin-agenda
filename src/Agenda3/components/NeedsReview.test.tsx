@@ -19,18 +19,19 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+const task = (id: string, props: Partial<AgendaEntity> = {}) =>
+  ({
+    id,
+    title: id,
+    showTitle: id,
+    status: 'todo',
+    allDay: true,
+    project: { id: 'work', originalName: 'Work' },
+    rawBlock: {},
+    ...props,
+  } as AgendaEntity)
+
 test('shows only overdue tasks once, routes recurring edits to Logseq, and retains failed saves', async () => {
-  const task = (id: string, props: Partial<AgendaEntity> = {}) =>
-    ({
-      id,
-      title: id,
-      showTitle: id,
-      status: 'todo',
-      allDay: true,
-      project: { id: 'work', originalName: 'Work' },
-      rawBlock: {},
-      ...props,
-    } as AgendaEntity)
   const tasks = [
     task('Old task', { start: dayjs('2025-01-01'), deadline: { value: dayjs('2025-01-02'), allDay: true } }),
     task('Unscheduled task'),
@@ -56,7 +57,8 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
     </Provider>,
   )
   expect(screen.getByRole('region', { name: 'Needs review' })).toBeVisible()
-  expect(screen.getByText('Overdue (3)')).toBeVisible()
+  expect(screen.getByRole('tab', { name: 'Rescheduling (3)', selected: true })).toBeVisible()
+  expect(screen.getByRole('tab', { name: 'Overload (0)' })).toBeVisible()
   expect(screen.queryByText('Unscheduled task')).toBeNull()
   expect(screen.queryByText(/Unscheduled \(/)).toBeNull()
   expect(screen.getAllByText('Old task')).toHaveLength(1)
@@ -90,7 +92,7 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
   await act(async () => rejectSave(new Error('offline')))
   await waitFor(() => expect(screen.getByText('Could not save task. Please try again.')).toBeVisible())
   expect(screen.getByText('Old task')).toBeVisible()
-  expect(screen.getByText('Overdue (3)')).toBeVisible()
+  expect(screen.getByRole('tab', { name: 'Rescheduling (3)', selected: true })).toBeVisible()
 
   const completeOccurrence = within(recurring).getByRole('button', { name: 'Complete occurrence' })
   await act(async () => fireEvent.click(completeOccurrence))
@@ -104,4 +106,41 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
       expectedContent: 'TODO Recurring task\nSCHEDULED: <2026-10-01 Thu +1d>',
     },
   })
+})
+
+test('each review category shows its own tasks and reasons when a task qualifies for both', () => {
+  const past = dayjs('2026-11-21')
+  const future = dayjs('2026-11-25')
+  const tasks = [
+    task('Overdue only', { start: past, priority: 'high' }),
+    task('Both categories', { start: past }),
+    task('Within limit', { start: future, priority: 'high' }),
+    task('Overload only', { start: future }),
+  ]
+  render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, tasks],
+        [reviewDayAtom, '2026-11-23'],
+        [settingsAtom, { isInitialized: true, general: { dailyTaskLimitEnabled: true, dailyTaskLimit: 1 } }],
+      ]}
+    >
+      <NeedsReview />
+    </Provider>,
+  )
+
+  expect(screen.getByRole('tab', { name: 'Rescheduling (2)', selected: true })).toBeVisible()
+  const rescheduling = within(screen.getByRole('tabpanel', { name: 'Rescheduling (2)' }))
+  expect(rescheduling.getByText('Overdue only')).toBeVisible()
+  expect(rescheduling.getByText('Both categories')).toBeVisible()
+  expect(rescheduling.queryByText('Daily task limit exceeded')).toBeNull()
+  expect(rescheduling.queryByText('Overload only')).toBeNull()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Overload (2)' }))
+  const overload = within(screen.getByRole('tabpanel', { name: 'Overload (2)' }))
+  expect(overload.getByText('Both categories')).toBeVisible()
+  expect(overload.getByText('Overload only')).toBeVisible()
+  expect(overload.getAllByText('Daily task limit exceeded')).toHaveLength(2)
+  expect(overload.queryByText('Scheduled period ended')).toBeNull()
+  expect(overload.queryByText('Overdue only')).toBeNull()
 })

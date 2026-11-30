@@ -96,7 +96,9 @@ Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is 
 
 In **General Settings**, turn on **Enable daily task limit** and set **Tasks per day**. The default is 5. Agenda counts unfinished dated tasks that match the active filters. Multiple sessions of the same task on one day use one slot. The highest-priority tasks take the available slots.
 
-You can still assign tasks to a full day. Excess tasks appear in dark red and in **Needs review** with their affected dates. Needs review checks dates with one-time tasks, the next 30 days including today, dates in the main view, and the last selected Time Box day.
+You can still assign tasks to a full day. Excess tasks appear in dark red and in **Needs review → Overload** with their affected dates. Overload checks dates with one-time tasks, the next 30 days including today, dates in the main view, and the last selected Time Box day.
+
+**Needs review → Rescheduling** shows unfinished tasks whose scheduled period or deadline has passed. A task can appear in both tabs and contributes once to the sidebar total.
 
 ## Task sizes
 

@@ -1,4 +1,4 @@
-import { Button, Empty, message } from 'antd'
+import { Button, Empty, message, Tabs } from 'antd'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -120,43 +120,53 @@ export function ReviewTask({
 
 export default function NeedsReview() {
   const { t } = useTranslation()
-  const { overdue, overflow, overLimit, count } = useAtomValue(needsReviewAtom)
+  const { overdue, overLimit, count } = useAtomValue(needsReviewAtom)
   const settings = useAtomValue(settingsAtom)
+  const [selectedCategory, setSelectedCategory] = useState<string>()
+  const defaultCategory = overdue.length || !overLimit.length ? 'rescheduling' : 'overload'
+  const emptyCategory = (description: string) => (
+    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(count ? description : 'No tasks need review')} />
+  )
+
   return (
     <section aria-label={t('Needs review')} className="h-full overflow-y-auto bg-gray-50 p-2 dark:bg-zinc-900">
       {settings.selectedFilters?.length ? (
         <p className="mb-2 text-xs text-gray-500">{t('Active Agenda filters apply')}</p>
       ) : null}
-      {count === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('No tasks need review')} />
-      ) : (
-        <>
-          {overdue.length ? (
-            <details open className="mb-3">
-              <summary className="mb-2 cursor-pointer font-medium">
-                {t('Overdue')} ({overdue.length})
-              </summary>
+      <Tabs
+        size="small"
+        tabBarGutter={16}
+        activeKey={selectedCategory ?? defaultCategory}
+        onChange={setSelectedCategory}
+        items={[
+          {
+            key: 'rescheduling',
+            label: `${t('Rescheduling')} (${overdue.length})`,
+            children: overdue.length ? (
               <div className="space-y-2">
                 {overdue.map(({ task, reasons }) => (
-                  <ReviewTask key={task.id} task={task} reasons={reasons} overflowDates={overflow.get(task.id)} />
+                  <ReviewTask key={task.id} task={task} reasons={reasons} />
                 ))}
               </div>
-            </details>
-          ) : null}
-          {overLimit.length ? (
-            <details open className="mb-3">
-              <summary className="mb-2 cursor-pointer font-medium">
-                {t('Over daily limit')} ({overLimit.length})
-              </summary>
+            ) : (
+              emptyCategory('No tasks need rescheduling')
+            ),
+          },
+          {
+            key: 'overload',
+            label: `${t('Overload')} (${overLimit.length})`,
+            children: overLimit.length ? (
               <div className="space-y-2">
                 {overLimit.map(({ task, dates }) => (
                   <ReviewTask key={task.id} task={task} overflowDates={dates} />
                 ))}
               </div>
-            </details>
-          ) : null}
-        </>
-      )}
+            ) : (
+              emptyCategory('No overloaded tasks')
+            ),
+          },
+        ]}
+      />
     </section>
   )
 }

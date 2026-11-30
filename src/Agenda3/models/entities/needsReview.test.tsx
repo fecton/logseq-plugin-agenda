@@ -104,8 +104,7 @@ test('counts a task with both review reasons once and recalculates slots with re
   )
   query.mockResolvedValueOnce([task, other])
   await act(() => result.current.refresh())
-  expect(result.current.review).toMatchObject({ count: 2, overLimit: [] })
-  expect(result.current.review.overflow.get(task.id)).toEqual(['2025-01-01'])
+  expect(result.current.review).toMatchObject({ count: 2, overLimit: [{ task, dates: ['2025-01-01'] }] })
   expect(result.current.review.overdue.find((item) => item.task.id === task.id)?.reasons).toEqual(['schedule'])
 
   const filtered = { ...initialSettings, selectedFilters: ['personal'] }
@@ -114,7 +113,6 @@ test('counts a task with both review reasons once and recalculates slots with re
   await act(() => result.current.refresh())
   expect(query).toHaveBeenLastCalledWith(filtered)
   expect(result.current.review).toMatchObject({ count: 1, overLimit: [] })
-  expect(result.current.review.overflow.size).toBe(0)
 })
 
 test('includes the last Time Box day for repeating tasks beyond the rolling window', async () => {
@@ -147,7 +145,7 @@ test('includes the last Time Box day for repeating tasks beyond the rolling wind
   query.mockResolvedValueOnce([series, { ...series, id: 'two', priority: 'high' }])
   await act(() => result.current.refresh())
   const boxDate = '2025-04-01'
-  expect(result.current.review.overflow.get(task.id)).not.toContain(boxDate)
+  expect(result.current.review.overLimit[0]?.dates).not.toContain(boxDate)
   act(() => result.current.setTimeBoxDay(boxDate))
-  expect(result.current.review.overflow.get(task.id)).toContain(boxDate)
+  expect(result.current.review.overLimit[0]?.dates).toContain(boxDate)
 })
