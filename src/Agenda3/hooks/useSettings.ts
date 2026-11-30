@@ -1,6 +1,6 @@
 import { useLocalStorageValue } from '@react-hookz/web'
 import { useAtom } from 'jotai'
-import { clone, set, merge } from 'lodash-es'
+import { cloneDeep, set, merge } from 'lodash-es'
 
 import { type Settings, settingsAtom, type Filter, DEFAULT_SETTINGS } from '@/Agenda3/models/settings'
 import initializeDayjs from '@/register/dayjs'
@@ -15,11 +15,11 @@ const useSettings = () => {
       initializeDayjs(Number(value))
     }
     setAtomSettings((oldSettings) => {
-      const newSettings = set(clone(oldSettings), key, value)
+      const newSettings = set(cloneDeep(oldSettings), key, value)
       if (isPlugin) {
         if (Array.isArray(value)) {
           // clear old settings, issue: https://github.com/logseq/logseq/issues/4447
-          const _newSettings = set(clone(oldSettings), key, null)
+          const _newSettings = set(cloneDeep(oldSettings), key, null)
           logseq.updateSettings(_newSettings)
         }
         logseq.updateSettings(newSettings)

@@ -8,10 +8,13 @@ import type { AgendaEntity } from '@/types/entity'
 
 import { settingsAtom } from '../settings'
 import { invalidateEntitiesAtom, refreshEntitiesAtom } from './entities'
-import { needsReviewAtom } from './needsReview'
+import { needsReviewAtom, reviewDayAtom, timeBoxDayAtom } from './needsReview'
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }))
-vi.mock('@/Agenda3/helpers/task', () => ({ getAgendaEntities: query }))
+vi.mock('@/Agenda3/helpers/task', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/Agenda3/helpers/task')>()),
+  getAgendaEntities: query,
+}))
 const task = {
   id: 'one',
   title: 'Task',
@@ -75,4 +78,76 @@ test('refresh uses active filters and discards obsolete query results', async ()
     await oldRequest
   })
   expect(result.current.planning.count).toBe(1)
+})
+
+test('counts a task with both review reasons once and recalculates slots with refreshed filtered results', async () => {
+  const other = { ...task, id: 'two', priority: 'high' as const }
+  const initialSettings = { isInitialized: true, general: { dailyTaskLimitEnabled: true, dailyTaskLimit: 1 } }
+  const { result } = renderHook(
+    () => ({
+      review: useAtomValue(needsReviewAtom),
+      refresh: useSetAtom(refreshEntitiesAtom),
+      setSettings: useSetAtom(settingsAtom),
+    }),
+    {
+      wrapper: ({ children }) => (
+        <Provider
+          initialValues={[
+            [settingsAtom, initialSettings],
+            [reviewDayAtom, '2025-01-02'],
+          ]}
+        >
+          {children}
+        </Provider>
+      ),
+    },
+  )
+  query.mockResolvedValueOnce([task, other])
+  await act(() => result.current.refresh())
+  expect(result.current.review).toMatchObject({ count: 2, overLimit: [] })
+  expect(result.current.review.overflow.get(task.id)).toEqual(['2025-01-01'])
+  expect(result.current.review.overdue.find((item) => item.task.id === task.id)?.reasons).toEqual(['schedule'])
+
+  const filtered = { ...initialSettings, selectedFilters: ['personal'] }
+  act(() => result.current.setSettings(filtered))
+  query.mockResolvedValueOnce([task])
+  await act(() => result.current.refresh())
+  expect(query).toHaveBeenLastCalledWith(filtered)
+  expect(result.current.review).toMatchObject({ count: 1, overLimit: [] })
+  expect(result.current.review.overflow.size).toBe(0)
+})
+
+test('includes the last Time Box day for repeating tasks beyond the rolling window', async () => {
+  const start = dayjs('2025-01-01T09:00')
+  const series = {
+    ...task,
+    start,
+    allDay: false,
+    recurrence: { frequency: 'day', interval: 1, end: { type: 'never' } },
+  } satisfies AgendaEntity
+  const { result } = renderHook(
+    () => ({
+      review: useAtomValue(needsReviewAtom),
+      refresh: useSetAtom(refreshEntitiesAtom),
+      setTimeBoxDay: useSetAtom(timeBoxDayAtom),
+    }),
+    {
+      wrapper: ({ children }) => (
+        <Provider
+          initialValues={[
+            [settingsAtom, { isInitialized: true, general: { dailyTaskLimitEnabled: true, dailyTaskLimit: 1 } }],
+            [reviewDayAtom, '2025-01-02'],
+          ]}
+        >
+          {children}
+        </Provider>
+      ),
+    },
+  )
+  query.mockResolvedValueOnce([series, { ...series, id: 'two', priority: 'high' }])
+  await act(() => result.current.refresh())
+  const boxDate = '2025-04-01'
+  expect(result.current.review.overflow.get(task.id)).not.toContain(boxDate)
+  act(() => result.current.setTimeBoxDay(boxDate))
+  expect(result.current.review.overflow.get(task.id)).toContain(boxDate)
 })

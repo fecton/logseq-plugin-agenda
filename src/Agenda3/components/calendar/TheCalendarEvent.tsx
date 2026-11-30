@@ -1,6 +1,7 @@
 import type { EventContentArg } from '@fullcalendar/core'
 import dayjs from 'dayjs'
 import type { CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CgSandClock } from 'react-icons/cg'
 import { IoIosCheckmarkCircle } from 'react-icons/io'
 
@@ -10,11 +11,13 @@ import { cn } from '@/util/util'
 import TaskPriorityBadge from '../TaskPriorityBadge'
 import TaskSizeBadge from '../TaskSizeBadge'
 
-const TheCalendarEvent = ({ info }: { info: EventContentArg }) => {
+const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContentArg; overDailyLimit?: boolean }) => {
+  const { t } = useTranslation()
   const taskData = info.event.extendedProps
   const showTitle = `${taskData.eventKind === 'time-log' ? 'Actual · ' : ''}${
     taskData?.id ? taskData.showTitle : info.event.title
   }`
+  const overflowLabel = overDailyLimit ? t('Daily task limit exceeded') : undefined
   const isShowTimeText = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') > 50
   const isSmallHeight = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') <= 20
   const isDone = taskData?.status === 'done'
@@ -34,12 +37,16 @@ const TheCalendarEvent = ({ info }: { info: EventContentArg }) => {
             'line-through opacity-60': isDone,
             'font-semibold': !isDone,
           })}
-          title={showTitle}
+          title={overflowLabel ? `${showTitle} · ${overflowLabel}` : showTitle}
         >
           {info.event.allDay ? null : (
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: info.event.backgroundColor }} />
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: overDailyLimit ? 'currentColor' : info.event.backgroundColor }}
+            />
           )}
           <span className="flex-1 truncate">{showTitle}</span>
+          {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
           <TaskPriorityBadge priority={taskData?.priority} compact />
           <TaskSizeBadge size={taskData?.size} />
           {isDone ? (
@@ -60,7 +67,10 @@ const TheCalendarEvent = ({ info }: { info: EventContentArg }) => {
     case 'timeGridThreeDays':
     case 'timeGridWorkWeek':
       element = (
-        <div className={cn('relative h-full cursor-pointer', { 'opacity-70': isDone, 'pr-6': isShowDeadline })}>
+        <div
+          className={cn('relative h-full cursor-pointer', { 'opacity-70': isDone, 'pr-6': isShowDeadline })}
+          title={overflowLabel ? `${showTitle} · ${overflowLabel}` : undefined}
+        >
           <div
             className={cn('truncate', {
               'line-through': isDone,
@@ -71,6 +81,7 @@ const TheCalendarEvent = ({ info }: { info: EventContentArg }) => {
             <TaskSizeBadge size={taskData?.size} className="mr-1 align-middle" />
             <TaskPriorityBadge priority={taskData?.priority} compact className="mr-1 align-middle" />
             {showTitle}
+            {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
           </div>
           {isShowTimeText ? <div className="text-xs text-gray-200">{info.timeText}</div> : null}
           {isDone ? <IoIosCheckmarkCircle className="absolute right-0 top-0.5" /> : null}

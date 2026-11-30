@@ -10,6 +10,7 @@ import { useAtomValue } from 'jotai'
 import React, { useEffect, useRef, useState } from 'react'
 
 import { useTheme } from '@/Agenda3/components/ThemeProvider'
+import { DAILY_LIMIT_EVENT_CLASS, isCalendarEventOverDailyLimit } from '@/Agenda3/helpers/dailyTaskLimit'
 import { CALENDAR_VIEW_IDS } from '@/Agenda3/helpers/dateViews'
 import { transformAgendaTaskToCalendarEvent } from '@/Agenda3/helpers/fullCalendar'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
@@ -18,6 +19,7 @@ import { track } from '@/Agenda3/helpers/umami'
 import useSessionScheduling, { captureSessionLeave } from '@/Agenda3/hooks/useSessionScheduling'
 import { appAtom } from '@/Agenda3/models/app'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
+import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
 import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -45,6 +47,8 @@ const Calendar = () => {
   const settings = useAtomValue(settingsAtom)
   const { currentGraph } = useAtomValue(logseqAtom)
   const dateView = useAtomValue(dateViewAtom)
+  const overflow = useAtomValue(dailyTaskOverflowAtom)
+  const range = { start: dateView.visibleStart, end: dateView.visibleEnd }
   const calendarView = CALENDAR_VIEW_IDS[dateView.view]
   const displayStart = dateView.start.format('YYYY-MM-DD')
   const startingDay = dateView.view === 'workWeek' ? 1 : dateView.firstDay
@@ -59,7 +63,7 @@ const Calendar = () => {
         showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,
         showTimeLog: settings.viewOptions?.showTimeLog,
         groupType,
-        range: { start: dateView.visibleStart, end: dateView.visibleEnd },
+        range,
       }),
     )
     .flat()
@@ -213,7 +217,12 @@ const Calendar = () => {
           track('Calendar: Select Event', { calendarView: info.view.type })
           onSelect(info)
         }}
-        eventContent={(info) => <TheCalendarEvent info={info} />}
+        eventClassNames={({ event }) =>
+          isCalendarEventOverDailyLimit(event, overflow, range) ? DAILY_LIMIT_EVENT_CLASS : ''
+        }
+        eventContent={(info) => (
+          <TheCalendarEvent info={info} overDailyLimit={isCalendarEventOverDailyLimit(info.event, overflow, range)} />
+        )}
         views={{
           timeGridThreeDays: {
             type: 'timeGrid',

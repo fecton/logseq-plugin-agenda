@@ -16,14 +16,25 @@ import TaskPriorityBadge from './TaskPriorityBadge'
 import TaskSizeBadge from './TaskSizeBadge'
 import TaskModal from './modals/TaskModal'
 
-export function ReviewTask({ task, reasons = [] }: { task: AgendaEntity; reasons?: OverdueTask['reasons'] }) {
+export function ReviewTask({
+  task,
+  reasons = [],
+  overflowDates,
+}: {
+  task: AgendaEntity
+  reasons?: OverdueTask['reasons']
+  overflowDates?: readonly string[]
+}) {
   const { t } = useTranslation()
   const { currentGraph } = useAtomValue(logseqAtom)
   const { updateEntity } = useAgendaEntities()
   const [editing, setEditing] = useState<AgendaEntity>()
   const [saving, setSaving] = useState(false)
   const recurring = isLogseqRepeating(task)
-  const nativeOccurrence = getNativeOccurrence(task, task.start)
+  const nativeOccurrence =
+    reasons.length || overflowDates?.includes(task.start?.format('YYYY-MM-DD') ?? '')
+      ? getNativeOccurrence(task, task.start)
+      : undefined
   const openInLogseq = () => navToLogseqBlock(task, currentGraph)
   const complete = async (event: React.MouseEvent<HTMLElement>) => {
     setSaving(true)
@@ -71,6 +82,12 @@ export function ReviewTask({ task, reasons = [] }: { task: AgendaEntity; reasons
               .join(' · ')}
           </div>
         ) : null}
+        {overflowDates?.length ? (
+          <div className="rounded bg-red-900 px-1.5 py-1 text-white">
+            <div className="font-medium">{t('Daily task limit exceeded')}</div>
+            <div>{overflowDates.join(', ')}</div>
+          </div>
+        ) : null}
         {recurring ? <div className="text-gray-500">{t('Edit recurring tasks in Logseq')}</div> : null}
       </div>
       <div className="flex flex-wrap gap-1">
@@ -103,7 +120,7 @@ export function ReviewTask({ task, reasons = [] }: { task: AgendaEntity; reasons
 
 export default function NeedsReview() {
   const { t } = useTranslation()
-  const { overdue, count } = useAtomValue(needsReviewAtom)
+  const { overdue, overflow, overLimit, count } = useAtomValue(needsReviewAtom)
   const settings = useAtomValue(settingsAtom)
   return (
     <section aria-label={t('Needs review')} className="h-full overflow-y-auto bg-gray-50 p-2 dark:bg-zinc-900">
@@ -114,16 +131,30 @@ export default function NeedsReview() {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('No tasks need review')} />
       ) : (
         <>
-          <details open className="mb-3">
-            <summary className="mb-2 cursor-pointer font-medium">
-              {t('Overdue')} ({overdue.length})
-            </summary>
-            <div className="space-y-2">
-              {overdue.map(({ task, reasons }) => (
-                <ReviewTask key={task.id} task={task} reasons={reasons} />
-              ))}
-            </div>
-          </details>
+          {overdue.length ? (
+            <details open className="mb-3">
+              <summary className="mb-2 cursor-pointer font-medium">
+                {t('Overdue')} ({overdue.length})
+              </summary>
+              <div className="space-y-2">
+                {overdue.map(({ task, reasons }) => (
+                  <ReviewTask key={task.id} task={task} reasons={reasons} overflowDates={overflow.get(task.id)} />
+                ))}
+              </div>
+            </details>
+          ) : null}
+          {overLimit.length ? (
+            <details open className="mb-3">
+              <summary className="mb-2 cursor-pointer font-medium">
+                {t('Over daily limit')} ({overLimit.length})
+              </summary>
+              <div className="space-y-2">
+                {overLimit.map(({ task, dates }) => (
+                  <ReviewTask key={task.id} task={task} overflowDates={dates} />
+                ))}
+              </div>
+            </details>
+          ) : null}
         </>
       )}
     </section>

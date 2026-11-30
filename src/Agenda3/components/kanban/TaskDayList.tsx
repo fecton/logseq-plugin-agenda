@@ -8,6 +8,7 @@ import type { SortableEvent } from 'sortablejs'
 
 import { sortKanbanTasks } from '@/Agenda3/helpers/taskPriority'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
 import { cn, replaceDateInfo } from '@/util/util'
@@ -33,7 +34,9 @@ export default function TaskDayList({
 }) {
   const container = useRef<HTMLDivElement>(null)
   const { entities, updateEntity } = useAgendaEntities()
+  const overflow = useAtomValue(dailyTaskOverflowAtom)
   const useJournalDayAsSchedule = useAtomValue(settingsAtom).general?.useJournalDayAsSchedule
+  const date = day.format('YYYY-MM-DD')
   const shown = sortKanbanTasks(tasks).slice(0, limit)
   useEffect(() => {
     if (!container.current) return
@@ -138,7 +141,12 @@ export default function TaskDayList({
         }}
       >
         {shown.map((task) => (
-          <TaskCard key={task.id} task={task} compact={compact} />
+          <TaskCard
+            key={task.id}
+            task={task}
+            compact={compact}
+            overDailyLimit={overflow.get(task.id)?.includes(date)}
+          />
         ))}
       </ReactSortable>
     </div>

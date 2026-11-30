@@ -18,9 +18,11 @@ import TaskModal from '../modals/TaskModal'
 const TheCalendarEvent = ({
   info,
   validateSchedule,
+  overDailyLimit = false,
 }: {
   info: EventContentArg
   validateSchedule?: ScheduleValidator
+  overDailyLimit?: boolean
 }) => {
   const { t } = useTranslation()
   const { updateEntity, deleteEntity, entities } = useAgendaEntities()
@@ -44,6 +46,7 @@ const TheCalendarEvent = ({
   // Use the loaded entity for badges, but wait for full event data before editing.
   const taskData = savedTask.rawBlock ? savedTask : entities?.find((task) => task.id === info.event.id)
   const showTitle = `${savedTask.eventKind === 'time-log' ? 'Actual · ' : ''}${taskData?.showTitle ?? info.event.title}`
+  const overflowLabel = overDailyLimit ? t('Daily task limit exceeded') : undefined
   const isShowTimeText = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') > 20
   const isSmallHeight = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') <= 10
   const isDone = taskData?.status === 'done'
@@ -55,9 +58,10 @@ const TheCalendarEvent = ({
           'font-semibold': !isDone,
           'text-[10px]': isSmallHeight,
         })}
-        title={showTitle}
+        title={overflowLabel ? `${showTitle} · ${overflowLabel}` : showTitle}
       >
         <span className="min-w-0 flex-1 truncate">{showTitle}</span>
+        {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
         <TaskPriorityBadge priority={taskData?.priority} compact showEmpty />
         <TaskSizeBadge size={taskData?.size} showEmpty className="rounded bg-black/20 px-1 text-white" />
         {isDone ? <IoIosCheckmarkCircle className="shrink-0 text-white" /> : null}

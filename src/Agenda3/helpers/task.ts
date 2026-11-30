@@ -334,10 +334,9 @@ export const separateTasksInDay = (
  */
 export const transformTasksToKanbanTasks = (
   tasks: AgendaTaskWithStartOrDeadline[],
-  options: { showFirstEventInCycleOnly?: boolean; range?: { start: Dayjs; end: Dayjs } } = {},
+  options: { showFirstEventInCycleOnly?: boolean; range?: { start: Dayjs; end: Dayjs }; today?: Dayjs } = {},
 ): KanBanItem[] => {
-  const { showFirstEventInCycleOnly = false } = options
-  const today = dayjs()
+  const { showFirstEventInCycleOnly = false, today = dayjs() } = options
   const range = options.range
   const [recentStart, recentEnd] = getRecentDaysRange()
   const recurrenceRange = range ?? { start: recentStart.startOf('day'), end: recentEnd.add(1, 'day').startOf('day') }
@@ -388,15 +387,19 @@ export const transformTasksToKanbanTasks = (
 
       // show recurring task
       if (task.rrule) {
-        const rruleInstance = getRRuleInstance(showFirstEventInCycleOnly ? { ...task.rrule, count: 1 } : task.rrule)
+        const rule = showFirstEventInCycleOnly ? { ...task.rrule, count: 1 } : task.rrule
+        // For a date-only rule, expand floating calendar dates just as FullCalendar does.
+        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rule.dtstart)
+        const ruleDate = (date: Dayjs) =>
+          dateOnly ? new Date(`${date.format('YYYY-MM-DD')}T00:00:00Z`) : date.toDate()
+        const rruleInstance = getRRuleInstance(rule, dateOnly ? new Date(rule.dtstart) : undefined)
         const { start: startDay, end: endDay } = recurrenceRange
-        const dates = rruleInstance
-          .between(startDay.toDate(), endDay.toDate(), true)
-          .filter((date) => dayjs(date).isBefore(endDay))
+        const end = ruleDate(endDay)
+        const dates = rruleInstance.between(ruleDate(startDay), end, true).filter((date) => date < end)
         return dates.map((date) => {
           return {
             ...task,
-            start: dayjs(date),
+            start: dayjs(dateOnly ? date.toISOString().slice(0, -1) : date),
           }
         })
       }
@@ -411,11 +414,11 @@ export const transformTasksToKanbanTasks = (
     .flat()
 }
 
-export function getRRuleInstance(rrule: RRule) {
+export function getRRuleInstance(rrule: RRule, dtstart = dayjs(rrule.dtstart).toDate()) {
   return new RRuleClass({
     ...rrule,
     freq: FREQ_ENUM_MAP[rrule.freq],
-    dtstart: dayjs(rrule.dtstart).toDate(),
+    dtstart,
   })
 }
 

@@ -1,8 +1,10 @@
+import dayjs from 'dayjs'
 import { useAtomValue } from 'jotai'
 import { useEffect, useMemo, useRef } from 'react'
 
 import { DATE_FORMATTER_FOR_KEY, separateTasksInDay, transformTasksToKanbanTasks } from '@/Agenda3/helpers/task'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
+import { reviewDayAtom } from '@/Agenda3/models/entities/needsReview'
 import { calendarTasksAtom, tasksWithStartOrDeadlineAtom } from '@/Agenda3/models/entities/tasks'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
@@ -12,6 +14,7 @@ import Column from './Column'
 export default function KanBan() {
   const settings = useAtomValue(settingsAtom)
   const range = useAtomValue(dateViewAtom)
+  const today = useAtomValue(reviewDayAtom)
   const sourceTasks = useAtomValue(tasksWithStartOrDeadlineAtom)
   const allTasks = useAtomValue(calendarTasksAtom)
   const container = useRef<HTMLDivElement>(null)
@@ -21,8 +24,9 @@ export default function KanBan() {
       transformTasksToKanbanTasks(sourceTasks, {
         showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,
         range: { start: range.visibleStart, end: range.visibleEnd },
+        today: dayjs(today),
       }).filter((task) => !hideCompleted || task.status !== 'done'),
-    [sourceTasks, range, settings.viewOptions, hideCompleted],
+    [sourceTasks, range, settings.viewOptions, hideCompleted, today],
   )
   const tasksInDay = separateTasksInDay(tasks)
   const accountingTasks = allTasks.filter((task) => !hideCompleted || task.status !== 'done')

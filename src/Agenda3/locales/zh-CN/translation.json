@@ -1,6 +1,10 @@
 {
   "Needs review": "待检查",
   "No tasks need review": "没有需要检查的任务",
+  "Enable daily task limit": "启用每日任务上限",
+  "Tasks per day": "每日任务数",
+  "Daily task limit exceeded": "超出每日任务上限",
+  "Over daily limit": "超出每日上限",
   "No scheduled date": "尚未安排日期",
   "Scheduled": "计划时间",
   "Deadline": "截止日期",

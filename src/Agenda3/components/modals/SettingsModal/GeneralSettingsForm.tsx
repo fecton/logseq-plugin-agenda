@@ -1,16 +1,21 @@
 import { useLocalStorageValue } from '@react-hookz/web'
 import { Button, Checkbox, Input, Select, Tooltip } from 'antd'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FaRegCircleQuestion } from 'react-icons/fa6'
 
 import { DEFAULT_LOGSEQ_API_CONFIG, LOGSEQ_API_CONFIG_KEY } from '@/Agenda3/helpers/logseq'
 import useSettings from '@/Agenda3/hooks/useSettings'
 import type { Filter, Language } from '@/Agenda3/models/settings'
+import { getDailyTaskLimit, isValidDailyTaskLimit } from '@/Agenda3/models/settings'
 import { testTaskEndNotification } from '@/register/taskEndNotifications'
 
 const GeneralSettingsForm = () => {
   const { t, i18n } = useTranslation()
   const { settings, setSettings } = useSettings()
+  const [dailyLimitDraft, setDailyLimitDraft] = useState<string>()
+  const dailyLimit = getDailyTaskLimit(settings.general?.dailyTaskLimit)
+  const dailyLimitEnabled = settings.general?.dailyTaskLimitEnabled === true
   const { value: apiConfig, set: setApiConfig } = useLocalStorageValue(LOGSEQ_API_CONFIG_KEY, {
     defaultValue: DEFAULT_LOGSEQ_API_CONFIG,
     initializeWithValue: true,
@@ -52,6 +57,35 @@ const GeneralSettingsForm = () => {
               {t('Use Journal Day As Schedule')}
             </Tooltip>
           </Checkbox>
+        </div>
+        <div className="mt-4 flex flex-col items-start gap-2">
+          <Checkbox
+            checked={dailyLimitEnabled}
+            onChange={(e) => onChange('general.dailyTaskLimitEnabled', e.target.checked)}
+          >
+            {t('Enable daily task limit')}
+          </Checkbox>
+          <div>
+            <label className="mr-2" htmlFor="agenda-daily-task-limit">
+              {t('Tasks per day')}
+            </label>
+            <Input
+              id="agenda-daily-task-limit"
+              className="w-24"
+              inputMode="numeric"
+              disabled={!dailyLimitEnabled}
+              value={dailyLimitDraft ?? dailyLimit}
+              onChange={(e) => setDailyLimitDraft(e.target.value)}
+              onPressEnter={(e) => e.currentTarget.blur()}
+              onBlur={() => {
+                if (dailyLimitDraft !== undefined && /^\d+$/.test(dailyLimitDraft.trim())) {
+                  const limit = Number(dailyLimitDraft)
+                  if (isValidDailyTaskLimit(limit) && limit !== dailyLimit) onChange('general.dailyTaskLimit', limit)
+                }
+                setDailyLimitDraft(undefined)
+              }}
+            />
+          </div>
         </div>
         <div className="mt-4">
           <div className="text-gray-500">Language</div>

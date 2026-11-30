@@ -1,6 +1,7 @@
 import { Dropdown, message } from 'antd'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { BsArchive } from 'react-icons/bs'
 import { RiDeleteBin4Line } from 'react-icons/ri'
 import { VscDebugConsole } from 'react-icons/vsc'
@@ -20,7 +21,16 @@ import Group from '../../Group'
 import TaskModal from '../../modals/TaskModal'
 import Toolbar from './Toolbar'
 
-const TaskCard = ({ task, compact = false }: { task: AgendaTaskWithStartOrDeadline; compact?: boolean }) => {
+const TaskCard = ({
+  task,
+  compact = false,
+  overDailyLimit = false,
+}: {
+  task: AgendaTaskWithStartOrDeadline
+  compact?: boolean
+  overDailyLimit?: boolean
+}) => {
+  const { t } = useTranslation()
   const currentGraph = useAtomValue(logseqAtom).currentGraph
   const settings = useAtomValue(settingsAtom)
   const groupType = settings.selectedFilters?.length ? 'filter' : 'page'
@@ -81,6 +91,7 @@ const TaskCard = ({ task, compact = false }: { task: AgendaTaskWithStartOrDeadli
         'group/card cursor-pointer whitespace-pre-wrap rounded-md bg-white p-2 hover:shadow dark:bg-zinc-700',
         {
           'bg-[#edeef0] opacity-80 dark:bg-[#2f2f33]': task.status === 'done',
+          'task-over-daily-limit bg-red-900 text-white dark:bg-red-900': overDailyLimit,
           'p-1.5 text-xs': compact,
           // 循环任务及多天任务不能拖拽
           'droppable-task-element': canMove && !isMultipleDays && !noStart,
@@ -132,7 +143,7 @@ const TaskCard = ({ task, compact = false }: { task: AgendaTaskWithStartOrDeadli
         <div
           role="button"
           tabIndex={0}
-          aria-label={task.title}
+          aria-label={overDailyLimit ? `${task.title} · ${t('Daily task limit exceeded')}` : task.title}
           onKeyDown={(event) => {
             if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
               event.preventDefault()
@@ -150,6 +161,7 @@ const TaskCard = ({ task, compact = false }: { task: AgendaTaskWithStartOrDeadli
             onClickMark={readOnlyOccurrence ? undefined : onClickTaskMark}
             completeOccurrence={Boolean(nativeOccurrence)}
             compact={compact}
+            overDailyLimit={overDailyLimit}
           />
 
           {/* ========= Title ========= */}
@@ -157,13 +169,14 @@ const TaskCard = ({ task, compact = false }: { task: AgendaTaskWithStartOrDeadli
             className={cn('my-0.5 select-none break-words text-gray-600 dark:text-gray-100', {
               'line-through': task.status === 'done',
               'line-clamp-2': compact,
+              'text-white dark:text-white': overDailyLimit,
             })}
           >
             {task.showTitle}
           </div>
 
           {/* ========= Group(page or filter) Name ========= */}
-          {!compact && <Group task={task} type={groupType} />}
+          {!compact && <Group task={task} type={groupType} className={overDailyLimit ? 'text-red-100' : undefined} />}
         </div>
       </Dropdown>
       {/* ========== Edit Task Modal ========== */}

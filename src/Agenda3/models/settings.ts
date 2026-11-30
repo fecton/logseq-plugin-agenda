@@ -8,6 +8,8 @@ export type Settings = {
   general?: {
     notifyOnTaskEnd?: boolean
     useJournalDayAsSchedule?: boolean
+    dailyTaskLimitEnabled?: boolean
+    dailyTaskLimit?: number
     language?: Language
     startOfWeek?: number
   }
@@ -28,12 +30,24 @@ export type Settings = {
     objective?: boolean
   }
 }
+export const DEFAULT_DAILY_TASK_LIMIT = 5
 export const DEFAULT_SETTINGS = {
   isInitialized: false,
-  general: { language: 'en', startOfWeek: 1, notifyOnTaskEnd: false },
+  general: {
+    language: 'en',
+    startOfWeek: 1,
+    notifyOnTaskEnd: false,
+    dailyTaskLimitEnabled: false,
+    dailyTaskLimit: DEFAULT_DAILY_TASK_LIMIT,
+  },
   viewOptions: { showTimeLog: false },
 } satisfies Settings
 export const settingsAtom = atom<Settings>(DEFAULT_SETTINGS)
+
+export const isValidDailyTaskLimit = (value?: number): value is number =>
+  value !== undefined && Number.isSafeInteger(value) && value > 0
+
+export const getDailyTaskLimit = (value?: number) => (isValidDailyTaskLimit(value) ? value : DEFAULT_DAILY_TASK_LIMIT)
 
 export type Filter = {
   id: string

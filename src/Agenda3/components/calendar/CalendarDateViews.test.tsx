@@ -1,15 +1,18 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { Provider, useSetAtom } from 'jotai'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { DATE_VIEWS, getDateView } from '@/Agenda3/helpers/dateViews'
 import { DEFAULT_WORKING_HOURS } from '@/Agenda3/helpers/workingHours'
+import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
 import { appAtom } from '@/Agenda3/models/app'
 import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
 
+import NeedsReview from '../NeedsReview'
+import KanBan from '../kanban/KanBan'
 import TimeBox from '../timebox/TimeBox'
 import WorkingHoursModal from '../timebox/WorkingHoursModal'
 import Calendar from './Calendar'
@@ -33,6 +36,114 @@ vi.mock('./WeekNumber', () => ({ default: () => null }))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+test('a saved move onto a full day updates every view and turning the limit off clears overflow', async () => {
+  const today = dayjs().startOf('day')
+  const tomorrow = today.add(1, 'day')
+  const block = {
+    uuid: 'moved',
+    marker: 'TODO',
+    content: `TODO Moved task\nSCHEDULED: <${tomorrow.format('YYYY-MM-DD ddd')} 14:00>`,
+    page: { id: 1 },
+    format: 'markdown',
+    scheduled: Number(tomorrow.format('YYYYMMDD')),
+  }
+  const updateBlock = vi.fn(async (_id: string, content: string) => {
+    block.content = content
+    block.scheduled = Number(today.format('YYYYMMDD'))
+  })
+  vi.stubGlobal('logseq', {
+    App: { getCurrentGraphFavorites: async () => [] },
+    Editor: {
+      getBlock: async () => ({ ...block }),
+      getPage: async () => ({ uuid: 'page', originalName: 'Work' }),
+      updateBlock,
+    },
+  })
+  const tasks = [
+    { id: 'high', title: 'Higher priority', showTitle: 'Higher priority', start: today.hour(11), priority: 'high' },
+    { id: 'moved', title: 'Moved task', showTitle: 'Moved task', start: tomorrow.hour(14) },
+  ].map(
+    (task) =>
+      ({
+        ...task,
+        status: 'todo',
+        allDay: false,
+        project: { id: 'page', originalName: 'Work', bgColor: '#6495ed' },
+        rawBlock: {},
+      } as AgendaEntity),
+  )
+  const settings = {
+    isInitialized: true,
+    general: { dailyTaskLimitEnabled: true, dailyTaskLimit: 1 },
+    viewOptions: { dateRange: 'day' as const },
+  }
+  function EditSchedule() {
+    const { updateEntity } = useAgendaEntities()
+    const setSettings = useSetAtom(settingsAtom)
+    return (
+      <>
+        <button
+          onClick={() =>
+            void updateEntity({ type: 'task-date', id: 'moved', data: { start: today.hour(14), allDay: false } })
+          }
+        >
+          Move task to today
+        </button>
+        <button onClick={() => setSettings({ ...settings, general: { ...settings.general, dailyTaskLimit: 2 } })}>
+          Increase limit
+        </button>
+        <button
+          onClick={() => setSettings({ ...settings, general: { ...settings.general, dailyTaskLimitEnabled: false } })}
+        >
+          Disable limit
+        </button>
+        <button onClick={() => setSettings(settings)}>Restore limit</button>
+      </>
+    )
+  }
+  const { container } = render(
+    <Provider
+      initialValues={[
+        [
+          appAtom,
+          { view: 'tasks', anchorDate: today.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [agendaEntitiesAtom, tasks],
+        [settingsAtom, settings],
+      ]}
+    >
+      <EditSchedule />
+      <KanBan />
+      <Calendar />
+      <TimeBox />
+      <NeedsReview />
+    </Provider>,
+  )
+  const highlighted = () => container.querySelectorAll('.task-over-daily-limit')
+  const review = within(screen.getByRole('region', { name: 'Needs review' }))
+  expect(highlighted()).toHaveLength(0)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Move task to today' }))
+  await waitFor(() => expect(highlighted()).toHaveLength(3))
+  expect(updateBlock).toHaveBeenCalledWith('moved', expect.stringContaining(today.format('YYYY-MM-DD')))
+  expect(highlighted()[0]).toHaveClass('bg-red-900')
+  expect(highlighted()[1]).toHaveClass('!bg-red-900')
+  expect(highlighted()[2]).toHaveClass('!bg-red-900')
+  expect(screen.getByRole('button', { name: 'Moved task · Daily task limit exceeded' })).toBeVisible()
+  expect(review.getByText('Over daily limit (1)')).toBeVisible()
+  expect(review.getByText('Moved task')).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Increase limit' }))
+  expect(highlighted()).toHaveLength(0)
+  expect(review.getByText('No tasks need review')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Restore limit' }))
+  expect(highlighted()).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Disable limit' }))
+  expect(highlighted()).toHaveLength(0)
+  expect(review.getByText('No tasks need review')).toBeVisible()
 })
 
 function Controls() {

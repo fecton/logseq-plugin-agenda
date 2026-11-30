@@ -92,6 +92,12 @@ Kanban automatically sorts each day with unfinished tasks first and completed ta
 
 Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is independent of Logseq's `[#A]`, `[#B]`, and `[#C]` markers. For recurring tasks, edit the drawer in Logseq. Priority changes preserve Size, dates, deadlines, notes, and other metadata.
 
+## Daily task limit
+
+In **General Settings**, turn on **Enable daily task limit** and set **Tasks per day**. The default is 5. Agenda counts unfinished dated tasks that match the active filters. Multiple sessions of the same task on one day use one slot. The highest-priority tasks take the available slots.
+
+You can still assign tasks to a full day. Excess tasks appear in dark red and in **Needs review** with their affected dates. Needs review checks dates with one-time tasks, the next 30 days including today, dates in the main view, and the last selected Time Box day.
+
 ## Task sizes
 
 In Agenda 3, create or edit a task and choose **Size**: **XXL, XL, L, M, or S**. Each size has a labeled bar icon, from one filled bar for S to five for XXL. Size badges appear on task cards, calendar entries, Time Box, Backlog, and Needs review. Use the selector's clear button to remove a size; existing tasks are unset by default.

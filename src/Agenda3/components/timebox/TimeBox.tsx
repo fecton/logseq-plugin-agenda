@@ -6,13 +6,14 @@ import rrulePlugin from '@fullcalendar/rrule'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import { Button } from 'antd'
 import dayjs from 'dayjs'
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MdSchedule } from 'react-icons/md'
 
 // import useTheme from '@/hooks/useTheme'
 import { useTheme } from '@/Agenda3/components/ThemeProvider'
+import { DAILY_LIMIT_EVENT_CLASS, isCalendarEventOverDailyLimit } from '@/Agenda3/helpers/dailyTaskLimit'
 import { transformAgendaTaskToCalendarEvent } from '@/Agenda3/helpers/fullCalendar'
 import { nextSessionDuration } from '@/Agenda3/helpers/taskSessions'
 import { track } from '@/Agenda3/helpers/umami'
@@ -20,6 +21,7 @@ import { getWorkingHours, readWorkingHours, validateWorkingHours } from '@/Agend
 import useSessionScheduling, { captureSessionLeave } from '@/Agenda3/hooks/useSessionScheduling'
 import useSettings from '@/Agenda3/hooks/useSettings'
 import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
+import { dailyTaskOverflowAtom, timeBoxDayAtom } from '@/Agenda3/models/entities/needsReview'
 import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { cn } from '@/util/util'
 
@@ -80,8 +82,11 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
       return hours.allows(start, cardTask ? dayjs(start).add(nextSessionDuration(cardTask), 'minute').toDate() : end)
     })
   const now = dayjs()
-  const [visibleDate, setVisibleDate] = useState(() => now.format('YYYY-MM-DD'))
-  const visibleStart = dayjs(visibleDate)
+  const [visibleDate, setVisibleDate] = useAtom(timeBoxDayAtom)
+  const initialDate = useRef(visibleDate ?? now.format('YYYY-MM-DD'))
+  const overflow = useAtomValue(dailyTaskOverflowAtom)
+  const visibleStart = dayjs(visibleDate ?? initialDate.current)
+  const range = { start: visibleStart, end: visibleStart.add(1, 'day') }
   const calendarEvents = recentTasks
     // TODO: 补充 deadline 任务的处理后移除次过滤器
     .filter((task) => !settings.viewOptions?.hideCompleted || task.status !== 'done')
@@ -90,7 +95,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
         showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,
         showTimeLog: settings.viewOptions?.showTimeLog,
         groupType,
-        range: { start: visibleStart, end: visibleStart.add(1, 'day') },
+        range,
       }),
     )
     .flat()
@@ -190,6 +195,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
         events={[...calendarEvents, ...blockedEvents]}
         headerToolbar={false}
         initialView="timeGridOneDay"
+        initialDate={initialDate.current}
         datesSet={({ start }) => setVisibleDate(dayjs(start).format('YYYY-MM-DD'))}
         defaultTimedEventDuration="00:30"
         plugins={[timeGridPlugin, interactionPlugin, rrulePlugin]}
@@ -223,6 +229,9 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
           })
           track('Time Box: Select Event')
         }}
+        eventClassNames={({ event }) =>
+          isCalendarEventOverDailyLimit(event, overflow, range) ? DAILY_LIMIT_EVENT_CLASS : ''
+        }
         eventContent={(info) =>
           info.event.display === 'background' ? (
             info.event.title && (
@@ -231,7 +240,11 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
               </span>
             )
           ) : (
-            <TheCalendarEvent info={info} validateSchedule={validateSchedule} />
+            <TheCalendarEvent
+              info={info}
+              validateSchedule={validateSchedule}
+              overDailyLimit={isCalendarEventOverDailyLimit(info.event, overflow, range)}
+            />
           )
         }
         views={{
