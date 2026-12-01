@@ -42,14 +42,14 @@ const Sidebar = () => {
           <SidebarContent sidebarType={app.sidebarType} />
         </div>
       </div>
-      {/* folded option bar */}
+      {/* Only the fold handle should intercept clicks along the sidebar edge. */}
       <div
-        className="absolute -left-[16px] top-0 z-10 flex h-full w-[16px] items-center opacity-0 transition-opacity
+        className="pointer-events-none absolute -left-[16px] top-0 z-10 flex h-full w-[16px] items-center opacity-0 transition-opacity
           group-hover/sidebar:opacity-100"
       >
         <div
-          className="flex h-[50px] w-full cursor-pointer items-center rounded-bl rounded-tl border-b border-l border-t bg-[#f0f0f0]
-            text-gray-400 hover:bg-gray-200 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
+          className="pointer-events-auto flex h-[50px] w-full cursor-pointer items-center rounded-bl rounded-tl border-b border-l border-t
+            bg-[#f0f0f0] text-gray-400 hover:bg-gray-200 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
           onClick={() =>
             setApp((_app) => ({ ..._app, sidebarChosen: true, rightSidebarFolded: !_app.rightSidebarFolded }))
           }
