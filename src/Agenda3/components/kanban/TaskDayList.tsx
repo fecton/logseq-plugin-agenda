@@ -127,6 +127,7 @@ export default function TaskDayList({
       <ReactSortable
         sort={false}
         forceFallback
+        fallbackTolerance={4}
         className={cn('flex min-h-[48px] flex-1 flex-col gap-2', { 'overflow-y-auto': !compact })}
         group="kanban"
         dragClass="dragged-mirror-element"

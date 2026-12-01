@@ -140,7 +140,7 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   expect(trigger).toHaveClass('bg-blue-100', 'text-blue-800', 'dark:bg-blue-950', 'dark:text-blue-300')
   const badge = within(trigger).getByLabelText('Status: DOING')
   expect(badge.className).not.toMatch(/(?:bg|text)-blue-/)
-  const card = trigger.closest('.droppable-task-element')!
+  const card = trigger.closest<HTMLElement>('.droppable-task-element')!
   const dragStart = vi.fn()
   const chevron = trigger.querySelector(':scope > svg')!
   for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
@@ -151,6 +151,11 @@ test('Kanban changes the saved status across dated views, and the visibility opt
     }
   }
   expect(dragStart).not.toHaveBeenCalled()
+
+  // A small movement on a draggable card must leave the following click available to the menu.
+  fireEvent.mouseDown(within(card).getByText('Dated task'), { clientX: 20, clientY: 20 })
+  fireEvent.mouseMove(document, { clientX: 23, clientY: 20 })
+  fireEvent.mouseUp(document, { clientX: 23, clientY: 20 })
   fireEvent.click(trigger)
   const menu = await screen.findByRole('menu')
   expect(
