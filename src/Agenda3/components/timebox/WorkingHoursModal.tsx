@@ -1,4 +1,5 @@
 import { Button, Checkbox, Input, Modal, Select } from 'antd'
+import { isEqual } from 'lodash-es'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,6 +12,9 @@ import {
   type BlockedActivity,
   type WorkingHoursSettings,
 } from '@/Agenda3/helpers/workingHours'
+import useAutosave, { AUTOSAVE_DELAY } from '@/Agenda3/hooks/useAutosave'
+
+import AutosaveFeedback from '../modals/AutosaveFeedback'
 
 const presetLabels = { daily: 'Daily', workdays: 'Workdays', weekends: 'Weekends', custom: 'Custom' } as const
 const weekdays = [1, 2, 3, 4, 5, 6, 0]
@@ -70,60 +74,94 @@ export default function WorkingHoursModal({
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const [draft, setDraft] = useState(initial)
-  const [submitted, setSubmitted] = useState(false)
-  const workError = draft.enabled ? workingHoursError(draft) : undefined
-  const activityErrors = draft.blockedActivities.map(blockedActivityError)
-  const firstInvalidActivity = activityErrors.findIndex(Boolean)
-  const workPeriods = useRef<HTMLElement>(null)
-  const invalidActivity = useRef<HTMLDivElement>(null)
+  const [work, setWork] = useState(() => {
+    const { blockedActivities, ...periods } = initial
+    return periods
+  })
+  const [activities, setActivities] = useState(() => initial.blockedActivities.map((value, id) => ({ id, value })))
+  const nextId = useRef(activities.length)
+  const saved = useRef({
+    work,
+    activities: new Map(activities.map(({ id, value }) => [id, value])),
+  })
+  const autosave = useAutosave()
+  const workError = work.enabled ? workingHoursError({ ...work, blockedActivities: [] }) : undefined
+
+  const persist = (next: typeof saved.current) => {
+    if (isEqual(saved.current, next)) return
+    onSave({ ...next.work, blockedActivities: [...next.activities.values()] })
+    saved.current = next
+  }
+
+  const updateWork = (next: typeof work) => {
+    setWork(next)
+    if (next.enabled && workingHoursError({ ...next, blockedActivities: [] })) {
+      autosave.clear('work')
+      return
+    }
+    autosave.change('work', () => {
+      const last = saved.current
+      persist({
+        ...last,
+        work: next.enabled ? next : { ...last.work, enabled: false },
+      })
+    })
+  }
   const weekdayFormat = new Intl.DateTimeFormat(i18n.language, { weekday: 'short', timeZone: 'UTC' })
   const weekdayOptions = weekdays.map((value, index) => ({
     label: weekdayFormat.format(new Date(Date.UTC(2024, 0, index + 1))),
     value,
   }))
   const updateRange = (index: number, field: 'start' | 'end', value: string) =>
-    setDraft((current) => ({
-      ...current,
-      ranges: current.ranges.map((range, row) => (row === index ? { ...range, [field]: value } : range)),
-    }))
-  const updateActivity = (index: number, update: Partial<BlockedActivity>) =>
-    setDraft((current) => ({
-      ...current,
-      blockedActivities: current.blockedActivities.map((activity, row) =>
-        row === index ? { ...activity, ...update } : activity,
-      ),
-    }))
+    updateWork({
+      ...work,
+      ranges: work.ranges.map((range, row) => (row === index ? { ...range, [field]: value } : range)),
+    })
+
+  const updateActivity = (id: number, update: Partial<BlockedActivity>, delay = 0) => {
+    const previous = activities.find((row) => row.id === id)
+    if (!previous) return
+    const value = { ...previous.value, ...update }
+    setActivities(activities.map((row) => (row.id === id ? { id, value } : row)))
+    const key = String(id)
+    if (blockedActivityError(value)) {
+      autosave.clear(key)
+      return
+    }
+    saveActivity(id, { ...value, name: value.name.trim() }, delay)
+  }
+  const saveActivity = (id: number, value?: BlockedActivity, delay = 0) => {
+    autosave.change(
+      String(id),
+      () => {
+        const next = new Map(saved.current.activities)
+        if (value) next.set(id, value)
+        else next.delete(id)
+        const ordered = new Map([...next].sort(([first], [second]) => first - second))
+        persist({ ...saved.current, activities: ordered })
+      },
+      delay,
+    )
+  }
+  const close = async () => {
+    if (await autosave.flush()) onClose()
+  }
 
   return (
     <Modal
       open
       title={t('Working hours')}
       width={580}
-      cancelText={t('Cancel')}
-      okText={t('Save')}
-      onCancel={onClose}
-      onOk={() => {
-        setSubmitted(true)
-        if (workError || firstInvalidActivity !== -1) {
-          const section = workError ? workPeriods.current : invalidActivity.current
-          section?.scrollIntoView?.({ block: 'nearest' })
-          return
-        }
-        onSave({
-          ...(draft.enabled ? draft : initial),
-          enabled: draft.enabled,
-          blockedActivities: draft.blockedActivities.map((activity) => ({ ...activity, name: activity.name.trim() })),
-        })
-      }}
+      footer={<Button onClick={close}>{t('Close')}</Button>}
+      onCancel={close}
     >
       <div className="max-h-[64vh] overflow-y-auto px-1">
-        <Checkbox checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })}>
+        <Checkbox checked={work.enabled} onChange={(event) => updateWork({ ...work, enabled: event.target.checked })}>
           {t('Limit scheduling to work periods')}
         </Checkbox>
-        {draft.enabled && (
-          <section ref={workPeriods} aria-label={t('Work periods')} className="mt-4 space-y-4">
-            {submitted && workError && (
+        {work.enabled && (
+          <section aria-label={t('Work periods')} className="mt-4 space-y-4">
+            {workError && (
               <p role="alert" className="text-red-600 dark:text-red-400">
                 {t(workError)}
               </p>
@@ -132,22 +170,22 @@ export default function WorkingHoursModal({
               <Select
                 aria-label={t('Working days')}
                 className="w-full"
-                value={draft.preset}
+                value={work.preset}
                 options={WORKING_HOURS_PRESETS.map((value) => ({ value, label: t(presetLabels[value]) }))}
-                onChange={(preset) => setDraft({ ...draft, preset })}
+                onChange={(preset) => updateWork({ ...work, preset })}
               />
-              {draft.preset === 'custom' && (
+              {work.preset === 'custom' && (
                 <Checkbox.Group
                   className="mt-3"
                   aria-label={t('Working days')}
-                  value={draft.customDays}
+                  value={work.customDays}
                   options={weekdayOptions}
-                  onChange={(days) => setDraft({ ...draft, customDays: days.map(Number) })}
+                  onChange={(days) => updateWork({ ...work, customDays: days.map(Number) })}
                 />
               )}
             </div>
             <div className="space-y-2">
-              {draft.ranges.map(({ start, end }, index) => (
+              {work.ranges.map(({ start, end }, index) => (
                 <div className="flex flex-wrap items-center gap-2" key={index}>
                   <PeriodTimes
                     start={start}
@@ -158,15 +196,15 @@ export default function WorkingHoursModal({
                   />
                   <Button
                     type="text"
-                    disabled={draft.ranges.length === 1}
+                    disabled={work.ranges.length === 1}
                     aria-label={t('Remove work period {{position}}', { position: index + 1 })}
-                    onClick={() => setDraft({ ...draft, ranges: draft.ranges.filter((_, row) => row !== index) })}
+                    onClick={() => updateWork({ ...work, ranges: work.ranges.filter((_, row) => row !== index) })}
                   >
                     {t('Remove')}
                   </Button>
                 </div>
               ))}
-              <Button onClick={() => setDraft({ ...draft, ranges: [...draft.ranges, { start: '', end: '' }] })}>
+              <Button onClick={() => updateWork({ ...work, ranges: [...work.ranges, { start: '', end: '' }] })}>
                 {t('Add work period')}
               </Button>
             </div>
@@ -177,33 +215,30 @@ export default function WorkingHoursModal({
           aria-label={t('Blocked activities')}
         >
           <h3 className="font-medium">{t('Blocked activities')}</h3>
-          {draft.blockedActivities.map((activity, index) => (
-            <div
-              key={index}
-              ref={index === firstInvalidActivity ? invalidActivity : undefined}
-              className="space-y-2 rounded-md border border-gray-200 p-2 dark:border-zinc-700"
-            >
+          {activities.map(({ id, value: activity }, index) => (
+            <div key={id} className="space-y-2 rounded-md border border-gray-200 p-2 dark:border-zinc-700">
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   className="min-w-36 flex-1"
                   aria-label={t('Activity {{position}} name', { position: index + 1 })}
                   placeholder={t('Activity name')}
                   value={activity.name}
-                  onChange={(event) => updateActivity(index, { name: event.target.value })}
+                  onChange={(event) => updateActivity(id, { name: event.target.value }, AUTOSAVE_DELAY)}
                 />
                 <Select
                   aria-label={t('Activity {{position}} repeat days', { position: index + 1 })}
                   className="w-36"
                   value={activity.preset}
                   options={ACTIVITY_PRESETS.map((value) => ({ value, label: t(presetLabels[value]) }))}
-                  onChange={(preset) => updateActivity(index, { preset })}
+                  onChange={(preset) => updateActivity(id, { preset })}
                 />
                 <Button
                   type="text"
                   aria-label={t('Remove activity {{position}}', { position: index + 1 })}
-                  onClick={() =>
-                    setDraft({ ...draft, blockedActivities: draft.blockedActivities.filter((_, row) => row !== index) })
-                  }
+                  onClick={() => {
+                    setActivities(activities.filter((row) => row.id !== id))
+                    saveActivity(id)
+                  }}
                 >
                   {t('Remove')}
                 </Button>
@@ -213,7 +248,7 @@ export default function WorkingHoursModal({
                   aria-label={t('Activity {{position}} repeat days', { position: index + 1 })}
                   value={activity.customDays}
                   options={weekdayOptions}
-                  onChange={(days) => updateActivity(index, { customDays: days.map(Number) })}
+                  onChange={(days) => updateActivity(id, { customDays: days.map(Number) })}
                 />
               )}
               <div className="flex flex-wrap items-center gap-2">
@@ -222,31 +257,30 @@ export default function WorkingHoursModal({
                   end={activity.end}
                   startLabel={t('Activity {{position}} start', { position: index + 1 })}
                   endLabel={t('Activity {{position}} end', { position: index + 1 })}
-                  onChange={(field, value) => updateActivity(index, { [field]: value })}
+                  onChange={(field, value) => updateActivity(id, { [field]: value })}
                 />
               </div>
-              {submitted && activityErrors[index] && (
+              {blockedActivityError(activity) && (
                 <p role="alert" className="text-red-600 dark:text-red-400">
-                  {t(activityErrors[index]!)}
+                  {t(blockedActivityError(activity)!)}
                 </p>
               )}
             </div>
           ))}
           <Button
-            onClick={() =>
-              setDraft({
-                ...draft,
-                blockedActivities: [
-                  ...draft.blockedActivities,
-                  { name: '', preset: 'daily', customDays: [], start: '', end: '' },
-                ],
-              })
-            }
+            onClick={() => {
+              const id = nextId.current++
+              setActivities([
+                ...activities,
+                { id, value: { name: '', preset: 'daily', customDays: [], start: '', end: '' } },
+              ])
+            }}
           >
             {t('Add blocked activity')}
           </Button>
         </section>
       </div>
+      <AutosaveFeedback autosave={autosave} onDiscard={close} />
     </Modal>
   )
 }

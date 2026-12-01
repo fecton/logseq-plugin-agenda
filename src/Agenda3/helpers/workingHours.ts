@@ -218,6 +218,8 @@ export function getWorkingHours(settings: WorkingHoursSettings) {
 }
 
 type TaskSchedule = { sessions: readonly PlannedSession[]; recurrence?: TaskRecurrence }
+export class ScheduleValidationError extends Error {}
+
 export type ScheduleValidator = (next: TaskSchedule, previous?: TaskSchedule) => Promise<void>
 
 export function getTaskSchedule(
@@ -248,11 +250,11 @@ export function validateWorkingHours(
       if (!changed.length && sameAnchor && JSON.stringify(next.recurrence) === JSON.stringify(previous?.recurrence))
         return
       const conflict = await findConflictingOccurrence(next.sessions, next.recurrence, hours.allows)
-      if (conflict) throw new Error(conflictMessage(conflict.start))
+      if (conflict) throw new ScheduleValidationError(conflictMessage(conflict.start))
       return
     }
     for (const { start, end } of changed) {
-      if (!hours.allows(start.toDate(), end.toDate())) throw new Error(conflictMessage(start))
+      if (!hours.allows(start.toDate(), end.toDate())) throw new ScheduleValidationError(conflictMessage(start))
     }
   }
 }

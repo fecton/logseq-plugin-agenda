@@ -1,16 +1,18 @@
-import { Button, Input, Modal, Popconfirm } from 'antd'
+import { Button, Input, Modal, Popconfirm, message } from 'antd'
 import { useAtomValue } from 'jotai'
 import React, { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { BsCalendar4Event } from 'react-icons/bs'
 import { IoIosCheckmarkCircleOutline } from 'react-icons/io'
 import { RiCheckboxBlankCircleLine, RiDeleteBin4Line } from 'react-icons/ri'
 
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
+import type useAutosave from '@/Agenda3/hooks/useAutosave'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import type { AgendaObjective } from '@/types/objective'
 
 import LogseqLogo from '../../icons/LogseqLogo'
-import type { CreateTaskForm } from '../TaskModal/useCreate'
+import AutosaveFeedback from '../AutosaveFeedback'
 import { type CreateObjectiveForm } from './CreateObjectiveModal'
 import { type EditObjectiveForm } from './EditObjectiveModal'
 import PeriodPicker from './PeriodPicker'
@@ -20,51 +22,62 @@ type ObjectiveModalProps =
       type: 'create'
       children: React.ReactNode
       formData: Partial<CreateObjectiveForm>
-      updateFormData: (data: Partial<CreateTaskForm>) => void
+      updateFormData: (data: Partial<CreateObjectiveForm>) => void
       action: () => void
     }
   | {
       type: 'edit'
-      children: React.ReactNode
       formData: EditObjectiveForm
       initialObjective: AgendaObjective
       updateFormData: (data: Partial<EditObjectiveForm>) => void
-      action: () => void
+      autosave: ReturnType<typeof useAutosave>
+      onClose: () => void
       onDelete: () => void
-      onSwitchObjectiveStatus: (status: 'todo' | 'done') => void
+      onSwitchObjectiveStatus: (status: 'todo' | 'done') => Promise<void>
     }
 
 export const BaseObjectiveModal = (props: ObjectiveModalProps) => {
-  const { children, formData, updateFormData, action, type } = props
+  const { formData, updateFormData, type } = props
+  const { t } = useTranslation()
   const { currentGraph } = useAtomValue(logseqAtom)
   const [open, setOpen] = useState(false)
+  const [switchingStatus, setSwitchingStatus] = useState(false)
 
-  const handleCancel = () => {
-    setOpen(false)
+  const handleCancel = async () => {
+    if (type === 'create') setOpen(false)
+    else if (!switchingStatus && (await props.autosave.flush())) props.onClose()
   }
   const handleOk = async () => {
-    await action()
+    if (type !== 'create') return
+    await props.action()
     setOpen(false)
   }
-  const handleDelete = async () => {
-    if (type === 'edit') {
-      await props.onDelete()
-      setOpen(false)
+  const handleDelete = () => {
+    if (type === 'edit' && !props.autosave.saving && !switchingStatus) {
+      props.onDelete()
+      props.onClose()
     }
   }
   const handleSwitchObjectiveStatus = async (status: 'todo' | 'done') => {
-    if (type === 'edit') {
+    if (type !== 'edit' || switchingStatus) return
+    setSwitchingStatus(true)
+    try {
+      if (!(await props.autosave.flush())) return
       await props.onSwitchObjectiveStatus(status)
-      setOpen(false)
+      props.onClose()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : t('Could not save changes. Please try again.'))
+    } finally {
+      setSwitchingStatus(false)
     }
   }
 
   return (
     <>
-      <span onClick={() => setOpen(true)}>{children}</span>
+      {type === 'create' && <span onClick={() => setOpen(true)}>{props.children}</span>}
       <Modal
         className="!w-[620px]"
-        open={open}
+        open={type === 'edit' || open}
         onCancel={handleCancel}
         onOk={handleOk}
         footer={
@@ -97,6 +110,7 @@ export const BaseObjectiveModal = (props: ObjectiveModalProps) => {
                 >
                   <Button
                     className="inline-flex items-center px-2 hover:!border-red-500 hover:!text-red-500"
+                    disabled={props.autosave.saving || switchingStatus}
                     icon={<RiDeleteBin4Line />}
                   >
                     Delete
@@ -108,20 +122,23 @@ export const BaseObjectiveModal = (props: ObjectiveModalProps) => {
                   className="inline-flex items-center justify-center text-gray-400"
                   shape="circle"
                   icon={<LogseqLogo />}
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await props.autosave.flush())) return
                     navToLogseqBlock(props.initialObjective, currentGraph)
-                    setOpen(false)
+                    props.onClose()
                   }}
                 />
               ) : null}
             </div>
             <div>
               <Button key="cancel" onClick={handleCancel}>
-                Cancel
+                {t(type === 'create' ? 'Cancel' : 'Close')}
               </Button>
-              <Button key="ok" type="primary" onClick={handleOk}>
-                {type === 'create' ? 'Add Objective' : 'Save'}
-              </Button>
+              {type === 'create' && (
+                <Button key="ok" type="primary" onClick={handleOk}>
+                  {t('Add Objective')}
+                </Button>
+              )}
             </div>
           </div>
         }
@@ -140,6 +157,7 @@ export const BaseObjectiveModal = (props: ObjectiveModalProps) => {
             <PeriodPicker initialValue={formData?.objective} onChange={(o) => updateFormData({ objective: o })} />
           </div>
         </div>
+        {type === 'edit' && <AutosaveFeedback autosave={props.autosave} onDiscard={handleCancel} />}
       </Modal>
     </>
   )

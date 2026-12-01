@@ -1,6 +1,7 @@
 import type { EventContentArg } from '@fullcalendar/core'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import dayjs from 'dayjs'
+import { Provider } from 'jotai'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
@@ -11,6 +12,7 @@ import { TASK_PRIORITIES, TASK_PRIORITY_LABELS } from '@/types/taskPriority'
 import TaskPriorityBadge from './TaskPriorityBadge'
 import CalendarEvent from './calendar/TheCalendarEvent'
 import TaskCard from './kanban/taskCard/TaskCard'
+import EditDialogHost from './modals/EditDialogHost'
 import TimeBoxEvent from './timebox/TheCalendarEvent'
 
 const { loaded, editTask } = vi.hoisted(() => ({
@@ -118,9 +120,17 @@ test('external Time Box drops retain badges and wait for complete task data befo
     allDay: false,
     extendedProps: {},
   }
-  const { rerender } = render(<TimeBoxEvent info={{ event } as unknown as EventContentArg} />)
+  const { rerender } = render(<TimeBoxEvent info={{ event } as unknown as EventContentArg} />, {
+    wrapper: ({ children }) => (
+      <Provider>
+        {children}
+        <EditDialogHost />
+      </Provider>
+    ),
+  })
   expect(screen.getByLabelText('Priority: High')).toBeVisible()
   expect(screen.getByLabelText('Size: XL')).toBeVisible()
+  fireEvent.click(screen.getByText('Dropped task'))
   expect(editTask).not.toHaveBeenCalled()
   loaded.entities = []
   rerender(<TimeBoxEvent info={{ event: { ...event, id: 'unknown' } } as unknown as EventContentArg} />)
@@ -133,6 +143,7 @@ test('external Time Box drops retain badges and wait for complete task data befo
       }
     />,
   )
+  fireEvent.click(screen.getByText('Dropped task'))
   expect(editTask).toHaveBeenCalledWith(
     expect.objectContaining({
       type: 'edit',

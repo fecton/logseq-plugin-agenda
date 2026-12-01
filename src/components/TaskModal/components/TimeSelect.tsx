@@ -48,10 +48,9 @@ const TimeSelect = ({
 
     const timeStr = padZero(hour) + ':' + padZero(minutes)
     setOptions(
-      baseOptions.concat({
-        label: timeStr,
-        value: timeStr,
-      }),
+      baseOptions.some((option) => option.value === timeStr)
+        ? baseOptions
+        : [...baseOptions, { label: timeStr, value: timeStr }],
     )
   }
 

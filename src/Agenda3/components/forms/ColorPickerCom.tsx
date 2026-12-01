@@ -3,7 +3,15 @@ import type { Color } from 'antd/es/color-picker'
 
 import { BACKGROUND_COLOR } from '@/constants/agenda'
 
-const ColorPickerCom = ({ value, onChange }: { value?: string; onChange?: (value: string) => void }) => {
+const ColorPickerCom = ({
+  value,
+  onChange,
+  onCommit,
+}: {
+  value?: string
+  onChange?: (value: string) => void
+  onCommit?: (value: string) => void
+}) => {
   // const [color, setColor] = useState<Color | string>(BACKGROUND_COLOR[DEFAULT_BG_COLOR_NAME])
 
   // const bgColor = useMemo<string>(() => (typeof color === 'string' ? color : color.toHexString()), [color])
@@ -17,6 +25,7 @@ const ColorPickerCom = ({ value, onChange }: { value?: string; onChange?: (value
       disabledAlpha
       presets={[{ label: 'Recommend', colors: Object.values(BACKGROUND_COLOR) }]}
       value={value}
+      onChangeComplete={onCommit ? (color) => onCommit(color.toHexString()) : undefined}
       onChange={(color, hex) => {
         onChange?.(hex)
       }}

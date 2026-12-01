@@ -1,10 +1,11 @@
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import React from 'react'
 import { GoGoal } from 'react-icons/go'
 import { IoIosCheckmarkCircle, IoIosCheckmarkCircleOutline } from 'react-icons/io'
 import { IoCheckmark } from 'react-icons/io5'
 
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
+import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaObjectiveWithTasks } from '@/types/objective'
@@ -12,15 +13,15 @@ import { cn } from '@/util/util'
 
 import Group from '../../Group'
 import LogseqLogo from '../../icons/LogseqLogo'
-import EditObjectiveModal from '../../modals/ObjectiveModal/EditObjectiveModal'
 
 const ObjectiveCard = ({ objective }: { objective: AgendaObjectiveWithTasks }) => {
+  const openEditDialog = useSetAtom(openEditDialogAtom)
   const { currentGraph } = useAtomValue(logseqAtom)
   const settings = useAtomValue(settingsAtom)
   const groupType = settings.selectedFilters?.length ? 'filter' : 'page'
 
   return (
-    <EditObjectiveModal initialData={objective}>
+    <span onClick={() => openEditDialog({ kind: 'objective', objective })}>
       <div
         className={cn(
           'group/card relative shrink-0 cursor-pointer overflow-hidden whitespace-pre-wrap rounded-md bg-white p-2 shadow',
@@ -83,7 +84,7 @@ const ObjectiveCard = ({ objective }: { objective: AgendaObjectiveWithTasks }) =
           ) : null}
         </div>
       </div>
-    </EditObjectiveModal>
+    </span>
   )
 }
 

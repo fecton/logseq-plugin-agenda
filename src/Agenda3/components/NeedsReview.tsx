@@ -1,5 +1,5 @@
 import { Button, Empty, message, Tabs } from 'antd'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import type { OverdueTask } from '@/Agenda3/helpers/needsReview'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { needsReviewAtom } from '@/Agenda3/models/entities/needsReview'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -14,7 +15,6 @@ import type { AgendaEntity } from '@/types/entity'
 
 import TaskPriorityBadge from './TaskPriorityBadge'
 import TaskSizeBadge from './TaskSizeBadge'
-import TaskModal from './modals/TaskModal'
 
 export function ReviewTask({
   task,
@@ -28,7 +28,7 @@ export function ReviewTask({
   const { t } = useTranslation()
   const { currentGraph } = useAtomValue(logseqAtom)
   const { updateEntity } = useAgendaEntities()
-  const [editing, setEditing] = useState<AgendaEntity>()
+  const openEditDialog = useSetAtom(openEditDialogAtom)
   const [saving, setSaving] = useState(false)
   const recurring = isLogseqRepeating(task)
   const nativeOccurrence =
@@ -92,7 +92,11 @@ export function ReviewTask({
       </div>
       <div className="flex flex-wrap gap-1">
         {!recurring ? (
-          <Button size="small" onClick={() => setEditing(task)} disabled={saving}>
+          <Button
+            size="small"
+            onClick={() => openEditDialog({ kind: 'task', info: { type: 'edit', initialTaskData: task } })}
+            disabled={saving}
+          >
             {t(task.start ? 'Reschedule' : 'Schedule')}
           </Button>
         ) : null}
@@ -105,15 +109,6 @@ export function ReviewTask({
           {t('Open in Logseq')}
         </Button>
       </div>
-      {editing ? (
-        <TaskModal
-          open
-          info={{ type: 'edit', initialTaskData: editing }}
-          onOk={() => setEditing(undefined)}
-          onCancel={() => setEditing(undefined)}
-          onDelete={() => setEditing(undefined)}
-        />
-      ) : null}
     </article>
   )
 }

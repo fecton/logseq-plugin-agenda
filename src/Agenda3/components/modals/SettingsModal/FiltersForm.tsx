@@ -45,10 +45,9 @@ const FiltersForm = () => {
                       type="edit"
                       key={filter.id}
                       initialValues={filter}
-                      onOk={(newFilter) =>
-                        onChange(
-                          'filters',
-                          oldFilters.map((f) => (f.id === filter.id ? newFilter : f)),
+                      onChange={(patch) =>
+                        setSettings('filters', (current) =>
+                          current.filters?.map((entry) => (entry.id === filter.id ? { ...entry, ...patch } : entry)),
                         )
                       }
                     >

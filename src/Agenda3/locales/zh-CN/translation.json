@@ -183,5 +183,17 @@
   "Working periods cannot overlap.": "工作时段不能重叠。",
   "Session at {{date}} falls outside Time Box working hours.": "{{date}} 的时间段超出了时间块的工作时间。",
   "Actual Time counts each base session once. Manual logs are added even when they overlap a time box.": "实际时间对每个基础时间段只计一次。手动日志会额外计入，即使与时间块重叠。",
-  "Each session repeats as part of this task’s schedule.": "每个时间段都会随此任务的计划重复。"
+  "Each session repeats as part of this task’s schedule.": "每个时间段都会随此任务的计划重复。",
+  "Close": "关闭",
+  "Saving…": "正在保存…",
+  "Retry save": "重试保存",
+  "Could not save changes. Please try again.": "无法保存更改，请重试。",
+  "Enter a duration such as 30m or 1h30m.": "请输入有效的时长，例如 30m 或 1h30m。",
+  "Enter a positive whole number.": "请输入正整数。",
+  "Enter a filter query.": "请输入筛选查询。",
+  "Enter a valid filter query.": "请输入有效的筛选查询。",
+  "Enter a filter name.": "请输入筛选名称。",
+  "Session time": "时段开始时间",
+  "The active graph changed.": "当前知识库已切换。",
+  "Discard unsaved edits": "放弃未保存的更改"
 }

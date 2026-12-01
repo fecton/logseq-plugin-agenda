@@ -1,0 +1,184 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import dayjs from 'dayjs'
+import { Provider, useAtomValue } from 'jotai'
+import { useState } from 'react'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import { genAgendaDrawerText } from '@/Agenda3/helpers/block'
+import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
+import type { Filter } from '@/Agenda3/models/settings'
+import '@/register/dayjs'
+import type { AgendaEntity } from '@/types/entity'
+import type { AgendaObjective, AgendaObjectiveWithTasks } from '@/types/objective'
+import type { AgendaTaskWithStart } from '@/types/task'
+
+import { ReviewTask } from '../NeedsReview'
+import ObjectiveCard from '../kanban/taskCard/ObjectiveCard'
+import TaskCard from '../kanban/taskCard/TaskCard'
+import EditDialogHost from './EditDialogHost'
+import EditFilterModal from './EditFilterModal'
+import Sessions from './TaskModal/Sessions'
+import TimeLog from './TaskModal/TimeLog'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}))
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function mockBlock(task: AgendaEntity, content: string, marker = 'TODO') {
+  const block = {
+    uuid: task.id,
+    marker,
+    content,
+    page: { id: 1 },
+    format: 'markdown',
+    scheduled: task.start ? Number(task.start.format('YYYYMMDD')) : undefined,
+  }
+  const updateBlock = vi.fn(async (_id: string, updated: string) => {
+    block.content = updated
+  })
+  vi.stubGlobal('logseq', {
+    App: { getCurrentGraphFavorites: async () => [] },
+    Editor: {
+      getBlock: async () => ({ ...block }),
+      getPage: async () => ({ uuid: 'page', originalName: 'Work' }),
+      updateBlock,
+    },
+  })
+  return { updateBlock, block }
+}
+
+const task = {
+  id: 'one',
+  title: 'Before',
+  showTitle: 'Before',
+  start: dayjs('2026-11-24'),
+  allDay: true,
+  status: 'todo',
+  project: { id: 'page', originalName: 'Work' },
+  rawBlock: {},
+} as AgendaTaskWithStart
+
+test('task card and review open the same persistent editor across a source card disappearing', async () => {
+  const { updateBlock, block } = mockBlock(task, 'TODO Before\nSCHEDULED: <2026-11-24 Tue>')
+  function Sources() {
+    const [current] = useAtomValue(agendaEntitiesAtom) as AgendaTaskWithStart[]
+    return (
+      <>
+        {current.title === 'Before' && <TaskCard task={current} />}
+        <ReviewTask task={current} />
+      </>
+    )
+  }
+  render(
+    <Provider initialValues={[[agendaEntitiesAtom, [task]]]}>
+      <Sources />
+      <EditDialogHost />
+    </Provider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Before' }))
+  const dialog = screen.getByRole('dialog')
+  const title = within(dialog).getByPlaceholderText('Title')
+  expect(updateBlock).not.toHaveBeenCalled()
+  fireEvent.change(title, { target: { value: 'After' } })
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Before' })).not.toBeInTheDocument())
+  expect(dialog).toBeVisible()
+  expect(block.content).toContain('TODO After')
+  fireEvent.change(title, { target: { value: 'Saved on close' } })
+  fireEvent.click(within(dialog).getByText('Close'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(block.content).toContain('TODO Saved on close')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
+  expect(screen.getByPlaceholderText('Title')).toHaveValue('Saved on close')
+})
+
+test('objective title autosaves while keeping the current Logseq workflow marker', async () => {
+  const objective = {
+    ...task,
+    id: 'goal',
+    title: 'Goal',
+    showTitle: 'Goal',
+    start: undefined,
+    objective: { type: 'month', year: 2026, number: 11 },
+  } satisfies AgendaObjective
+  const drawer = genAgendaDrawerText({ objective: objective.objective })
+  const { updateBlock, block } = mockBlock(objective, 'DOING Goal\n' + drawer + '\nKeep the notes.', 'DOING')
+  function Objective() {
+    const [current] = useAtomValue(agendaEntitiesAtom) as AgendaObjectiveWithTasks[]
+    return <ObjectiveCard objective={current} />
+  }
+  render(
+    <Provider initialValues={[[agendaEntitiesAtom, [objective]]]}>
+      <Objective />
+      <EditDialogHost />
+    </Provider>,
+  )
+  fireEvent.click(screen.getByText('Goal'))
+  expect(updateBlock).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByPlaceholderText('Objective Title'), { target: { value: 'Changed goal' } })
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(block.content).toBe('DOING Changed goal\n' + drawer + '\nKeep the notes.')
+  fireEvent.click(screen.getByText('Changed goal'))
+  expect(screen.getByPlaceholderText('Objective Title')).toHaveValue('Changed goal')
+})
+
+test('filter closes with independent edits saved and an invalid query restored on reopen', async () => {
+  const invalidQuery = vi.fn().mockRejectedValue(new Error('Invalid query'))
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }))
+  vi.stubGlobal('logseq', { DB: { datascriptQuery: invalidQuery } })
+  const initial: Filter = { id: 'filter', name: 'Personal', color: '#334455', query: '(task TODO)' }
+  function Filters() {
+    const [filter, setFilter] = useState(initial)
+    return (
+      <EditFilterModal
+        type="edit"
+        initialValues={filter}
+        onChange={(patch) => setFilter((current) => ({ ...current, ...patch }))}
+      >
+        <button>{filter.name}</button>
+      </EditFilterModal>
+    )
+  }
+  render(<Filters />)
+  fireEvent.click(screen.getByRole('button', { name: 'Personal' }))
+  expect(invalidQuery).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Filter Name' }), { target: { value: 'Updated' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Query' }), { target: { value: '[' } })
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(invalidQuery).toHaveBeenCalledWith('[')
+  fireEvent.click(screen.getByRole('button', { name: 'Updated' }))
+  expect(screen.getByRole('textbox', { name: 'Filter Name' })).toHaveValue('Updated')
+  expect(screen.getByRole('textbox', { name: 'Query' })).toHaveValue(initial.query)
+})
+
+test('choosing a session time applies immediately and keeps its duration', () => {
+  const onChange = vi.fn()
+  const start = dayjs('2026-11-24T13:00')
+  render(<Sessions value={[{ id: 'one', start, end: start.add(60, 'minute') }]} onChange={onChange} />)
+  const time = screen.getByRole('combobox', { name: 'Session time 1' })
+  fireEvent.mouseDown(time)
+  fireEvent.change(time, { target: { value: '14:30' } })
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('14:30', { selector: '.ant-select-item-option-content' }))
+  expect(onChange.mock.lastCall?.[0]).toEqual([
+    { id: 'one', start: start.add(90, 'minute'), end: start.add(150, 'minute') },
+  ])
+})
+
+test('changing a manual log date moves both timestamps and keeps an overnight duration', () => {
+  const onChange = vi.fn()
+  const start = dayjs('2026-11-24T23:00:15')
+  const end = start.add(90, 'minute')
+  render(<TimeLog value={{ start, end, amount: 90 }} onChange={onChange} />)
+  fireEvent.click(screen.getByText(/11-24 23:00-00:30/))
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByTitle('2026-11-25'))
+  expect(onChange).toHaveBeenCalledWith({ start: start.add(1, 'day'), end: end.add(1, 'day'), amount: 90 })
+})

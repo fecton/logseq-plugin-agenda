@@ -54,7 +54,7 @@ const SettingsModal = ({ children, initialTab }: { children?: React.ReactNode; i
       case 'viewOptions':
         return <ViewOptionsForm />
       case 'general':
-        return <GeneralSettingsForm />
+        return <GeneralSettingsForm open={open} />
       case 'filters':
         return <FiltersForm />
       case 'about':

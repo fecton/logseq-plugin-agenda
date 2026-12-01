@@ -363,6 +363,7 @@ export const updateTaskBlock = async (
   taskInfo: AgendaEntity & { projectId?: string },
   originalTask?: AgendaEntity,
   validateSchedule?: ScheduleValidator,
+  canWrite?: () => boolean,
 ) => {
   const {
     id,
@@ -389,8 +390,10 @@ export const updateTaskBlock = async (
   const startDetailsChanged = startChanged || changed(allDay, originalTask?.allDay)
   const endChanged = changed(end, originalTask?.end)
   let content = originalBlock.content
-  if (changed(title, originalTask?.title) || changed(status, originalTask?.status)) {
+  if (changed(status, originalTask?.status)) {
     content = updateBlockTaskTitle(content, title, status)
+  } else if (changed(title, originalTask?.title)) {
+    content = replaceTitlePreservingMarker(content, title)
   }
   if (startDetailsChanged) {
     content = updateBlockScheduled(content, { start, allDay })
@@ -461,19 +464,23 @@ export const updateTaskBlock = async (
     content = writeRecurringSchedule(content, sessions, recurrence)
   }
   if (changed(timeLogs ?? [], originalTask?.timeLogs ?? [])) content = updateBlockTimeLogText(content, timeLogs)
-  if (validateSchedule) await checkBlockSchedule(originalBlock, content, validateSchedule, latest)
-  await updateBlock(id, content)
+  if (content !== originalBlock.content) {
+    if (validateSchedule) await checkBlockSchedule(originalBlock, content, validateSchedule, latest)
+    await updateBlock(id, content, undefined, canWrite)
+  }
 
-  const page = await logseq.Editor.getPage(originalBlock.page.id)
-  if (!page) return Promise.reject(new Error('Page not found'))
-  if (changed(projectId, originalTask?.project.id) && page.uuid !== projectId) {
-    // move task to new page's bottom
-    const targetPageId = projectId ? projectId : (await createTodayJournalPage()).uuid
-    const blocks = await logseq.Editor.getPageBlocksTree(targetPageId)
-    const targetBlockId = blocks.length > 0 ? blocks[blocks.length - 1].uuid : targetPageId
-    await logseq.Editor.moveBlock(id, targetBlockId, {
-      children: false,
-    })
+  if (changed(projectId, originalTask?.project.id)) {
+    const page = await logseq.Editor.getPage(originalBlock.page.id)
+    if (!page) throw new Error('Page not found')
+    if (page.uuid !== projectId) {
+      // Move the task to the bottom of the destination page.
+      if (canWrite?.() === false) throw new Error('The active graph changed.')
+      const targetPageId = projectId ? projectId : (await createTodayJournalPage()).uuid
+      const blocks = await logseq.Editor.getPageBlocksTree(targetPageId)
+      const targetBlockId = blocks.length > 0 ? blocks[blocks.length - 1].uuid : targetPageId
+      if (canWrite?.() === false) throw new Error('The active graph changed.')
+      await logseq.Editor.moveBlock(id, targetBlockId, { children: false })
+    }
   }
 
   return logseq.Editor.getBlock(id)
@@ -486,6 +493,7 @@ export const updateBlockTaskStatus = async (
   taskInfo: AgendaEntity,
   status: AgendaEntity['status'],
   occurrence?: NativeOccurrence,
+  canWrite?: () => boolean,
 ) => {
   if (taskInfo.recurringPast) throw new Error('This occurrence is already complete.')
   const todoTag = status === 'done' ? 'DONE' : getTodoTag()
@@ -506,6 +514,7 @@ export const updateBlockTaskStatus = async (
     const latest = await logseq.Editor.getBlock(block.uuid)
     if (!latest) throw new Error('Block not found')
     const expected = buildNativeCompletion(latest, occurrence, dayjs())
+    if (canWrite?.() === false) throw new Error('The active graph changed.')
     await logseq.Editor.updateBlock(latest.uuid, expected.content)
     const saved = await logseq.Editor.getBlock(latest.uuid)
     if (!saved || !verifyNativeCompletion(saved, expected))
@@ -520,6 +529,7 @@ export const updateBlockTaskStatus = async (
   if (rawTodoTag === todoTag) return { block, previousMarker: rawTodoTag }
   const reg = new RegExp(`^${rawTodoTag}`)
   const newContent = block.content.replace(reg, todoTag)
+  if (canWrite?.() === false) throw new Error('The active graph changed.')
   await logseq.Editor.updateBlock(block.uuid, newContent)
   return { block: await logseq.Editor.getBlock(block.uuid), previousMarker: rawTodoTag }
 }
@@ -777,6 +787,11 @@ export function updateBlockDeadline(blockContent: string, deadline?: AgendaEntit
 /**
  * update title
  */
+function replaceTitlePreservingMarker(content: string, title: string) {
+  const marker = /^(TODO|DOING|NOW|LATER|WAITING|DONE|CANCELED)\b/.exec(content)?.[1] ?? getTodoTag()
+  return content.replace(/^[^\r\n]*/, () => `${marker} ${title}`)
+}
+
 export function updateBlockTaskTitle(blockContent: string, title: string, status: 'done' | 'todo') {
   const marker = /^(TODO|DOING|NOW|LATER|WAITING)\b/.exec(blockContent)?.[1]
   const todoTag = status === 'done' ? 'DONE' : marker ?? getTodoTag()
@@ -861,14 +876,18 @@ export const createObjectiveBlock = async (objective: CreateObjectiveForm) => {
 /**
  * update objective block
  */
-export const updateObjectiveBlock = async (objective: AgendaObjective) => {
-  const { id, title, objective: objectiveInfo, status } = objective
-  const originalBlock = await logseq.Editor.getBlock(id)
-  if (!originalBlock) return Promise.reject(new Error('Block not found'))
-
-  const content1 = updateBlockTaskTitle(originalBlock.content, title, status)
-  const content2 = updateBlockAgendaDrawer(content1, { objective: objectiveInfo })
-  await updateBlock(id, content2)
+export const updateObjectiveBlock = async (
+  id: string,
+  { title, objective }: Partial<Pick<AgendaObjective, 'title' | 'objective'>>,
+  canWrite?: () => boolean,
+) => {
+  const block = await logseq.Editor.getBlock(id)
+  if (!block) throw new Error('Block not found')
+  let content = block.content
+  if (title !== undefined) content = replaceTitlePreservingMarker(content, title)
+  if (objective !== undefined) content = updateBlockAgendaDrawer(content, { objective })
+  if (content === block.content) return block
+  await updateBlock(id, content, undefined, canWrite)
   return logseq.Editor.getBlock(id)
 }
 

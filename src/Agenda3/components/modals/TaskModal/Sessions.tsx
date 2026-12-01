@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { validateSessions, type PlannedSession } from '@/Agenda3/helpers/taskSessions'
+import TimeSelect from '@/components/TaskModal/components/TimeSelect'
 
 export default function Sessions({
   value,
@@ -15,7 +16,7 @@ export default function Sessions({
   open,
 }: {
   value: PlannedSession[]
-  onChange: (value: PlannedSession[]) => void
+  onChange: (value: PlannedSession[], typing?: boolean) => void
   duration?: number
   disabled?: boolean
   repeating?: boolean
@@ -33,8 +34,11 @@ export default function Sessions({
   } catch (err) {
     error = (err as Error).message
   }
-  const change = (id: string, update: Partial<PlannedSession>) =>
-    onChange(value.map((session) => (session.id === id ? { ...session, ...update } : session)))
+  const change = (id: string, update: Partial<PlannedSession>, typing?: boolean) =>
+    onChange(
+      value.map((session) => (session.id === id ? { ...session, ...update } : session)),
+      typing,
+    )
   const add = () => {
     const last = [...value].sort((a, b) => b.start.valueOf() - a.start.valueOf())[0]
     const start = last
@@ -71,14 +75,31 @@ export default function Sessions({
         >
           <DatePicker
             aria-label={`${t('Session start')} ${index + 1}`}
-            showTime={{ format: 'HH:mm' }}
-            format="YYYY-MM-DD HH:mm"
+            format="YYYY-MM-DD"
             value={session.start}
             allowClear={false}
             disabled={disabled}
-            onChange={(start) => {
-              if (start)
-                change(session.id, { start, end: start.add(session.end.diff(session.start, 'minute'), 'minute') })
+            onChange={(date) => {
+              if (!date) return
+              const start = date
+                .hour(session.start.hour())
+                .minute(session.start.minute())
+                .second(session.start.second())
+                .millisecond(session.start.millisecond())
+              change(session.id, { start, end: start.add(session.end.diff(session.start, 'minute'), 'minute') })
+            }}
+          />
+          <TimeSelect
+            aria-label={`${t('Session time')} ${index + 1}`}
+            style={{ width: 90 }}
+            value={session.start.format('HH:mm')}
+            allowClear={false}
+            disabled={disabled}
+            onChange={(time) => {
+              if (!time) return
+              const [hours, minutes] = time.split(':').map(Number)
+              const start = session.start.hour(hours).minute(minutes)
+              change(session.id, { start, end: start.add(session.end.diff(session.start, 'minute'), 'minute') })
             }}
           />
           <InputNumber
@@ -90,7 +111,7 @@ export default function Sessions({
             value={session.end.diff(session.start, 'minute')}
             disabled={disabled}
             onChange={(minutes) => {
-              if (minutes) change(session.id, { end: session.start.add(minutes, 'minute') })
+              change(session.id, { end: session.start.add(minutes ?? 0, 'minute') }, true)
             }}
           />
           <Button

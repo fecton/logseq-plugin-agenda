@@ -60,7 +60,7 @@ export default function Repeat({
   sessions: PlannedSession[]
   value?: TaskRecurrence
   disabled?: boolean
-  onChange: (rule?: TaskRecurrence) => void
+  onChange: (rule?: TaskRecurrence, typing?: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
   const [showCustom, setShowCustom] = useState(false)
@@ -131,7 +131,7 @@ export default function Repeat({
               precision={0}
               disabled={disabled}
               value={value.interval || null}
-              onChange={(interval) => onChange({ ...value, interval: interval ?? 0 })}
+              onChange={(interval) => onChange({ ...value, interval: interval ?? 0 }, true)}
             />
             <Select<RecurrenceFrequency>
               aria-label={t('Repeat unit')}
@@ -227,7 +227,7 @@ export default function Repeat({
                 addonAfter={t('occurrences')}
                 disabled={disabled}
                 value={value.end.count || null}
-                onChange={(count) => onChange({ ...value, end: { type: 'after', count: count ?? 0 } })}
+                onChange={(count) => onChange({ ...value, end: { type: 'after', count: count ?? 0 } }, true)}
               />
             ) : null}
           </div>

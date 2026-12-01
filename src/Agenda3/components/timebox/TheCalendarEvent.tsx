@@ -1,6 +1,7 @@
 import type { EventContentArg } from '@fullcalendar/core'
 import { Dropdown, message } from 'antd'
 import dayjs from 'dayjs'
+import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { IoIosCheckmarkCircle } from 'react-icons/io'
 import { RiDeleteBin4Line, RiInboxUnarchiveLine } from 'react-icons/ri'
@@ -8,12 +9,12 @@ import { RiDeleteBin4Line, RiInboxUnarchiveLine } from 'react-icons/ri'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import type { ScheduleValidator } from '@/Agenda3/helpers/workingHours'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import type { CalendarEvent } from '@/types/fullcalendar'
 import { cn } from '@/util/util'
 
 import TaskPriorityBadge from '../TaskPriorityBadge'
 import TaskSizeBadge from '../TaskSizeBadge'
-import TaskModal from '../modals/TaskModal'
 
 const TheCalendarEvent = ({
   info,
@@ -25,6 +26,7 @@ const TheCalendarEvent = ({
   overDailyLimit?: boolean
 }) => {
   const { t } = useTranslation()
+  const openEditDialog = useSetAtom(openEditDialogAtom)
   const { updateEntity, deleteEntity, entities } = useAgendaEntities()
   const onDeleteTask = async (taskId: string) => {
     deleteEntity(taskId)
@@ -75,14 +77,19 @@ const TheCalendarEvent = ({
   const readOnlyOccurrence =
     savedTask.recurringPast || (nativeSeries && !getNativeOccurrence(savedTask, occurrenceStart))
   return (
-    <TaskModal
-      validateSchedule={validateSchedule}
-      info={{
-        type: 'edit',
-        initialTaskData: savedTask,
-        sessionId: savedTask.sessionId,
-        ...(nativeSeries && { occurrenceStart }),
-      }}
+    <span
+      onClick={() =>
+        openEditDialog({
+          kind: 'task',
+          validateSchedule,
+          info: {
+            type: 'edit',
+            initialTaskData: savedTask,
+            sessionId: savedTask.sessionId,
+            ...(nativeSeries && { occurrenceStart }),
+          },
+        })
+      }
     >
       <Dropdown
         trigger={['contextMenu']}
@@ -112,7 +119,7 @@ const TheCalendarEvent = ({
       >
         {content}
       </Dropdown>
-    </TaskModal>
+    </span>
   )
 }
 

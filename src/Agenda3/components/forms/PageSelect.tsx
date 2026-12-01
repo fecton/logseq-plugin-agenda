@@ -6,16 +6,19 @@ const PageSelect = ({
   value,
   onChange,
   showPageColor = true,
+  disabled,
 }: {
   value?: string
   onChange?: (value: string) => void
   showPageColor?: boolean
+  disabled?: boolean
 }) => {
   const { allPages: pages } = usePages()
 
   return (
     <Select
       showSearch
+      disabled={disabled}
       allowClear
       placeholder="Select a page"
       bordered={false}
@@ -30,7 +33,7 @@ const PageSelect = ({
         <Select.Option key={project.id} value={project.id} label={project.originalName}>
           <div className="flex flex-row items-center gap-1">
             {showPageColor ? (
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: project.bgColor }}></span>
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.bgColor }}></span>
             ) : null}
             {project.originalName}
           </div>

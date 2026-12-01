@@ -11,16 +11,19 @@ export const updateBlock = async (
   blockId: number | string,
   content: string | false,
   properties?: Record<string, unknown>,
+  canWrite?: () => boolean,
 ) => {
   const block = await logseq.Editor.getBlock(blockId)
   if (!block) {
     logseq.UI.showMsg('Block not found', 'error')
     return Promise.reject(new Error('Block not found'))
   }
+  if (canWrite?.() === false) throw new Error('The active graph changed.')
   if (content) {
     // properties param not working
     await logseq.Editor.updateBlock(block.uuid, content)
   }
+  if (canWrite?.() === false) throw new Error('The active graph changed.')
   const _properties = properties || block.propertiesTextValues || {}
   const upsertBlockPropertyPromises = Object.keys(_properties).map((key) =>
     logseq.Editor.upsertBlockProperty(block.uuid, key, _properties?.[key]),

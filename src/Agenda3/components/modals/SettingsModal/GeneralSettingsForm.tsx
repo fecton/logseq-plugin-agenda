@@ -1,19 +1,34 @@
 import { useLocalStorageValue } from '@react-hookz/web'
 import { Button, Checkbox, Input, Select, Tooltip } from 'antd'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FaRegCircleQuestion } from 'react-icons/fa6'
 
 import { DEFAULT_LOGSEQ_API_CONFIG, LOGSEQ_API_CONFIG_KEY } from '@/Agenda3/helpers/logseq'
+import useAutosave, { AUTOSAVE_DELAY } from '@/Agenda3/hooks/useAutosave'
 import useSettings from '@/Agenda3/hooks/useSettings'
 import type { Filter, Language } from '@/Agenda3/models/settings'
 import { getDailyTaskLimit, isValidDailyTaskLimit } from '@/Agenda3/models/settings'
 import { testTaskEndNotification } from '@/register/taskEndNotifications'
 
-const GeneralSettingsForm = () => {
+import AutosaveFeedback from '../AutosaveFeedback'
+
+const GeneralSettingsForm = ({ open = true }: { open?: boolean }) => {
   const { t, i18n } = useTranslation()
   const { settings, setSettings } = useSettings()
+  const autosave = useAutosave()
   const [dailyLimitDraft, setDailyLimitDraft] = useState<string>()
+  const revision = useRef(0)
+  const finishDailyLimitEdit = async () => {
+    const currentRevision = revision.current
+    if ((await autosave.flush()) && revision.current === currentRevision) {
+      autosave.clear('dailyLimit')
+      setDailyLimitDraft(undefined)
+    }
+  }
+  useEffect(() => {
+    if (!open) void finishDailyLimitEdit()
+  }, [open])
   const dailyLimit = getDailyTaskLimit(settings.general?.dailyTaskLimit)
   const dailyLimitEnabled = settings.general?.dailyTaskLimitEnabled === true
   const { value: apiConfig, set: setApiConfig } = useLocalStorageValue(LOGSEQ_API_CONFIG_KEY, {
@@ -75,17 +90,32 @@ const GeneralSettingsForm = () => {
               inputMode="numeric"
               disabled={!dailyLimitEnabled}
               value={dailyLimitDraft ?? dailyLimit}
-              onChange={(e) => setDailyLimitDraft(e.target.value)}
-              onPressEnter={(e) => e.currentTarget.blur()}
-              onBlur={() => {
-                if (dailyLimitDraft !== undefined && /^\d+$/.test(dailyLimitDraft.trim())) {
-                  const limit = Number(dailyLimitDraft)
-                  if (isValidDailyTaskLimit(limit) && limit !== dailyLimit) onChange('general.dailyTaskLimit', limit)
+              onChange={(e) => {
+                revision.current++
+                const value = e.target.value
+                const limit = Number(value)
+                setDailyLimitDraft(value)
+                if (/^\d+$/.test(value.trim()) && isValidDailyTaskLimit(limit)) {
+                  autosave.change(
+                    'dailyLimit',
+                    () => {
+                      setSettings('general.dailyTaskLimit', (current) =>
+                        getDailyTaskLimit(current.general?.dailyTaskLimit) === limit
+                          ? current.general?.dailyTaskLimit
+                          : limit,
+                      )
+                    },
+                    AUTOSAVE_DELAY,
+                  )
+                } else {
+                  autosave.reject('dailyLimit', 'Enter a positive whole number.')
                 }
-                setDailyLimitDraft(undefined)
               }}
+              onPressEnter={(e) => e.currentTarget.blur()}
+              onBlur={finishDailyLimitEdit}
             />
           </div>
+          <AutosaveFeedback autosave={autosave} />
         </div>
         <div className="mt-4">
           <div className="text-gray-500">Language</div>

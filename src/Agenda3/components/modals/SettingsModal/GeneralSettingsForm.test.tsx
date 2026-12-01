@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'jotai'
 import { afterEach, expect, test, vi } from 'vitest'
 
@@ -34,7 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('opts in independently and restores the last valid saved limit on reload', () => {
+test('opts in independently and restores the last valid saved limit on reload', async () => {
   const load = () =>
     render(
       <Provider>
@@ -52,11 +52,13 @@ test('opts in independently and restores the last valid saved limit on reload', 
   fireEvent.click(toggle)
   expect(limit).toBeEnabled()
   fireEvent.change(limit, { target: { value: '8' } })
-  fireEvent.blur(limit)
+  await waitFor(() =>
+    expect(JSON.parse(storage.getItem('settings') ?? '{}')).toMatchObject({ general: { dailyTaskLimit: 8 } }),
+  )
   for (const invalid of ['', '0', '-3', '2.5', '9007199254740992']) {
     fireEvent.change(limit, { target: { value: invalid } })
     fireEvent.blur(limit)
-    expect(limit).toHaveValue('8')
+    await waitFor(() => expect(limit).toHaveValue('8'))
   }
   fireEvent.click(toggle)
   expect(limit).toBeDisabled()

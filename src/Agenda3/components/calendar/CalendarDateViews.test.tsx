@@ -14,6 +14,7 @@ import type { AgendaEntity } from '@/types/entity'
 import NeedsReview from '../NeedsReview'
 import KanBan from '../kanban/KanBan'
 import taskCardStyles from '../kanban/taskCard/taskCard.module.less'
+import EditDialogHost from '../modals/EditDialogHost'
 import TimeBox from '../timebox/TimeBox'
 import WorkingHoursModal from '../timebox/WorkingHoursModal'
 import Calendar from './Calendar'
@@ -226,6 +227,7 @@ test('Calendar and Time Box open the source series from later occurrences as the
       <section aria-label="Time Box sidebar">
         <TimeBox />
       </section>
+      <EditDialogHost />
     </Provider>,
   )
   const calendar = screen.getByRole('region', { name: 'Main calendar' })
@@ -251,7 +253,7 @@ test('Calendar and Time Box open the source series from later occurrences as the
   clickToday(sidebar)
 })
 
-test('Time Box renders named blocks on their repeat days and applies activity edits', () => {
+test('Time Box renders named blocks on their repeat days and applies activity edits', async () => {
   // FullCalendar measures the time grid before it renders background events.
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2400)
   const computedStyle = window.getComputedStyle.bind(window)
@@ -277,8 +279,10 @@ test('Time Box renders named blocks on their repeat days and applies activity ed
   expect(screen.getByText('Work')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Working hours' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Activity 2 name' }), { target: { value: 'Office' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByText('Office')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('Office')).toBeInTheDocument())
+  expect(screen.getByRole('dialog')).toBeVisible()
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   fireEvent.click(screen.getByRole('button', { name: 'Next Time Box day' }))
   expect(screen.getAllByText('Sleep')).toHaveLength(2)
   expect(screen.queryByText('Office')).not.toBeInTheDocument()
@@ -286,7 +290,6 @@ test('Time Box renders named blocks on their repeat days and applies activity ed
   fireEvent.click(screen.getByRole('button', { name: 'Working hours' }))
   fireEvent.click(screen.getByRole('button', { name: 'Add blocked activity' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Activity 3 name' }), { target: { value: 'Dinner' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Each blocked activity needs different start and end times.')
   for (const [field, time] of [
     ['start', '18:00'],
@@ -297,11 +300,11 @@ test('Time Box renders named blocks on their repeat days and applies activity ed
     fireEvent.change(input, { target: { value: time } })
     fireEvent.click(screen.getByText(time, { selector: '.ant-select-item-option-content' }))
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByText('Dinner')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() => expect(screen.getByText('Dinner')).toBeInTheDocument())
 })
 
-test('Working hours saves the overnight work and sleep periods and puts errors in the work section', () => {
+test('invalid working periods do not block saving independent activities or closing', async () => {
   const computedStyle = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element))
   const onSave = vi.fn()
@@ -311,19 +314,25 @@ test('Working hours saves the overnight work and sleep periods and puts errors i
     ranges: [{ start: '11:00', end: '07:00' }],
     blockedActivities: [{ name: 'Sleep', preset: 'daily' as const, customDays: [], start: '22:00', end: '06:00' }],
   }
-  render(<WorkingHoursModal initial={initial} onSave={onSave} onClose={() => undefined} />)
+  const onClose = vi.fn()
+  render(<WorkingHoursModal initial={initial} onSave={onSave} onClose={onClose} />)
 
   const work = within(screen.getByRole('region', { name: 'Work periods' }))
   const blocked = within(screen.getByRole('region', { name: 'Blocked activities' }))
   expect(work.getByText('Ends next day')).toBeInTheDocument()
   expect(blocked.getByText('Ends next day')).toBeInTheDocument()
   fireEvent.click(work.getByRole('button', { name: 'Add work period' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(work.getByRole('alert')).toHaveTextContent('Each work period needs different start and end times.')
   expect(blocked.queryByRole('alert')).not.toBeInTheDocument()
   expect(onSave).not.toHaveBeenCalled()
 
-  fireEvent.click(work.getByRole('button', { name: 'Remove work period 2' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(onSave).toHaveBeenCalledWith(initial)
+  fireEvent.click(screen.getByRole('button', { name: 'Add blocked activity' }))
+  fireEvent.change(blocked.getByRole('textbox', { name: 'Activity 1 name' }), { target: { value: 'Rest' } })
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(onSave).toHaveBeenCalledTimes(1)
+  expect(onSave).toHaveBeenCalledWith({
+    ...initial,
+    blockedActivities: [{ ...initial.blockedActivities[0], name: 'Rest' }],
+  })
 })

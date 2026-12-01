@@ -1,6 +1,5 @@
 import { Dropdown, message } from 'antd'
-import { useAtomValue } from 'jotai'
-import { useState } from 'react'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { BsArchive } from 'react-icons/bs'
 import { RiDeleteBin4Line } from 'react-icons/ri'
@@ -11,6 +10,7 @@ import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import { nextSessionDuration } from '@/Agenda3/helpers/taskSessions'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
@@ -18,7 +18,6 @@ import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
 import { cn } from '@/util/util'
 
 import Group from '../../Group'
-import TaskModal from '../../modals/TaskModal'
 import Toolbar from './Toolbar'
 import styles from './taskCard.module.less'
 
@@ -36,12 +35,7 @@ const TaskCard = ({
   const settings = useAtomValue(settingsAtom)
   const groupType = settings.selectedFilters?.length ? 'filter' : 'page'
 
-  const [editTaskModal, setEditTaskModal] = useState<{
-    open: boolean
-    task?: AgendaTaskWithStartOrDeadline
-  }>({
-    open: false,
-  })
+  const openEditDialog = useSetAtom(openEditDialogAtom)
 
   const canMove = !isLogseqRepeating(task) && !task.recurringPast && !task.recurrence && !task.recurrenceError
   const isMultipleDays = task.allDay && task.end
@@ -81,7 +75,7 @@ const TaskCard = ({
       navToLogseqBlock(task, currentGraph)
       console.log(task)
     } else {
-      setEditTaskModal({ open: true, task })
+      openEditDialog({ kind: 'task', info: { type: 'edit', initialTaskData: task } })
     }
     e.stopPropagation()
   }
@@ -149,7 +143,7 @@ const TaskCard = ({
           onKeyDown={(event) => {
             if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
               event.preventDefault()
-              setEditTaskModal({ open: true, task })
+              openEditDialog({ kind: 'task', info: { type: 'edit', initialTaskData: task } })
             }
           }}
           onClick={(e) => {
@@ -181,21 +175,6 @@ const TaskCard = ({
           {!compact && <Group task={task} type={groupType} className={overDailyLimit ? 'text-red-100' : undefined} />}
         </div>
       </Dropdown>
-      {/* ========== Edit Task Modal ========== */}
-      {editTaskModal.task ? (
-        <TaskModal
-          key={editTaskModal.task.id}
-          open={editTaskModal.open}
-          info={{ type: 'edit', initialTaskData: editTaskModal.task }}
-          onOk={() => {
-            setEditTaskModal({ open: false })
-          }}
-          onCancel={() => setEditTaskModal({ open: false })}
-          onDelete={() => {
-            setEditTaskModal({ open: false })
-          }}
-        />
-      ) : null}
     </div>
   )
 }

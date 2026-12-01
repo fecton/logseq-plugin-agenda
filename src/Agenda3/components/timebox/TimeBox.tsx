@@ -279,10 +279,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
         <WorkingHoursModal
           initial={savedHours}
           onClose={() => setEditingHours(false)}
-          onSave={(draft) => {
-            setSettings('timeBoxWorkingHours', JSON.stringify(draft))
-            setEditingHours(false)
-          }}
+          onSave={(draft) => setSettings('timeBoxWorkingHours', JSON.stringify(draft))}
         />
       )}
       {createTaskModal.open ? (

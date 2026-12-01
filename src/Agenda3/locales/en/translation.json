@@ -187,5 +187,17 @@
   "Working periods cannot overlap.": "Working periods cannot overlap.",
   "Session at {{date}} falls outside Time Box working hours.": "Session at {{date}} falls outside Time Box working hours.",
   "Actual Time counts each base session once. Manual logs are added even when they overlap a time box.": "Actual Time counts each base session once. Manual logs are added even when they overlap a time box.",
-  "Each session repeats as part of this task’s schedule.": "Each session repeats as part of this task’s schedule."
+  "Each session repeats as part of this task’s schedule.": "Each session repeats as part of this task’s schedule.",
+  "Close": "Close",
+  "Saving…": "Saving…",
+  "Retry save": "Retry save",
+  "Could not save changes. Please try again.": "Could not save changes. Please try again.",
+  "Enter a duration such as 30m or 1h30m.": "Enter a duration such as 30m or 1h30m.",
+  "Enter a positive whole number.": "Enter a positive whole number.",
+  "Enter a filter query.": "Enter a filter query.",
+  "Enter a valid filter query.": "Enter a valid filter query.",
+  "Enter a filter name.": "Enter a filter name.",
+  "Session time": "Session time",
+  "The active graph changed.": "The active graph changed.",
+  "Discard unsaved edits": "Discard unsaved edits"
 }

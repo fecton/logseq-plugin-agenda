@@ -5,8 +5,8 @@ import FullCalendar from '@fullcalendar/react'
 import rrulePlugin from '@fullcalendar/rrule'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import clsx from 'clsx'
-import dayjs, { type Dayjs } from 'dayjs'
-import { useAtomValue } from 'jotai'
+import dayjs from 'dayjs'
+import { useAtomValue, useSetAtom } from 'jotai'
 import React, { useEffect, useRef, useState } from 'react'
 
 import { useTheme } from '@/Agenda3/components/ThemeProvider'
@@ -19,6 +19,7 @@ import { track } from '@/Agenda3/helpers/umami'
 import useSessionScheduling, { captureSessionLeave } from '@/Agenda3/hooks/useSessionScheduling'
 import { appAtom } from '@/Agenda3/models/app'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
+import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
 import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { logseqAtom } from '@/Agenda3/models/logseq'
@@ -68,14 +69,7 @@ const Calendar = () => {
     )
     .flat()
 
-  const [editTaskModal, setEditTaskModal] = useState<{
-    open: boolean
-    task?: AgendaEntity
-    sessionId?: string
-    occurrenceStart?: Dayjs | null
-  }>({
-    open: false,
-  })
+  const openEditDialog = useSetAtom(openEditDialogAtom)
   const [createTaskModal, setCreateTaskModal] = useState<
     | { open: false }
     | {
@@ -88,14 +82,17 @@ const Calendar = () => {
 
   const onEventClick = (info: EventClickArg) => {
     const task = info.event.extendedProps as AgendaEntity
-    setEditTaskModal({
-      open: true,
-      task,
-      sessionId: info.event.extendedProps.sessionId,
-      ...(isLogseqRepeating(task) && {
-        occurrenceStart:
-          info.event.start && info.event.extendedProps.eventKind !== 'time-log' ? dayjs(info.event.start) : null,
-      }),
+    openEditDialog({
+      kind: 'task',
+      info: {
+        type: 'edit',
+        initialTaskData: task,
+        sessionId: info.event.extendedProps.sessionId,
+        ...(isLogseqRepeating(task) && {
+          occurrenceStart:
+            info.event.start && info.event.extendedProps.eventKind !== 'time-log' ? dayjs(info.event.start) : null,
+        }),
+      },
     })
   }
   const onEventCtrlClick = (info: EventClickArg) => {
@@ -259,25 +256,6 @@ const Calendar = () => {
           },
         }}
       />
-      {editTaskModal.task ? (
-        <TaskModal
-          key={editTaskModal.task.id}
-          open={editTaskModal.open}
-          onCancel={() => setEditTaskModal({ open: false })}
-          info={{
-            type: 'edit',
-            initialTaskData: editTaskModal.task,
-            sessionId: editTaskModal.sessionId,
-            ...(editTaskModal.occurrenceStart !== undefined && { occurrenceStart: editTaskModal.occurrenceStart }),
-          }}
-          onOk={() => {
-            setEditTaskModal({ open: false })
-          }}
-          onDelete={() => {
-            setEditTaskModal({ open: false })
-          }}
-        />
-      ) : null}
       {createTaskModal.open ? (
         <TaskModal
           open={createTaskModal.open}

@@ -77,7 +77,7 @@ const useAgendaEntities = () => {
           id: string
           data: AgendaObjective['status']
         }
-    ) & { validateSchedule?: ScheduleValidator },
+    ) & { validateSchedule?: ScheduleValidator; canWrite?: () => boolean; originalEntity?: AgendaEntity },
   ) => {
     const celebrate =
       params.type === 'task-status' && params.data === 'done' && params.completionSource
@@ -85,9 +85,10 @@ const useAgendaEntities = () => {
         : undefined
 
     return serializeTaskWrite(params.id, async () => {
-      const { type, id, data, validateSchedule } = params
-      const task = entities.find((task) => task.id === id)
-      if (!task) {
+      const { type, id, data, validateSchedule, canWrite } = params
+      if (canWrite?.() === false) throw new Error('The active graph changed.')
+      const task = entities.find((task) => task.id === id) ?? params.originalEntity
+      if (!task && type !== 'task' && type !== 'objective') {
         message.error('Entity not found')
         throw new Error('Entity not found')
       }
@@ -100,17 +101,19 @@ const useAgendaEntities = () => {
           rawBlock = await updateBlockSessions(id, data, validateSchedule)
           break
         case 'task':
-          rawBlock = await updateTaskBlock(data, params.originalTask, validateSchedule)
+          rawBlock = await updateTaskBlock(data, params.originalTask, validateSchedule, canWrite)
           break
         case 'task-date':
           rawBlock = await updateBlockDateInfo({ ...data, uuid: id }, validateSchedule)
           break
         case 'task-status':
         case 'objective-status': {
+          if (!task) throw new Error('Entity not found')
           const statusUpdate = await updateBlockTaskStatus(
             task,
             data,
             type === 'task-status' ? params.nativeOccurrence : undefined,
+            canWrite,
           )
           rawBlock = statusUpdate?.block ?? null
           previousMarker = statusUpdate?.previousMarker
@@ -121,11 +124,7 @@ const useAgendaEntities = () => {
           rawBlock = await deleteBlockDateInfo(id, data?.day)
           break
         case 'objective':
-          // 如果执行到这个分支，说明 task.objective 一定存在
-          rawBlock = await updateObjectiveBlock({
-            ...task,
-            ...data,
-          } as AgendaObjective)
+          rawBlock = await updateObjectiveBlock(id, data, canWrite)
           break
         default:
           break
@@ -137,6 +136,7 @@ const useAgendaEntities = () => {
       }
 
       const newTask = await transformBlockToAgendaEntity(block, settings)
+      if (canWrite?.() === false) throw new Error('The active graph changed.')
       if (completedOccurrence || (previousMarker && previousMarker !== 'DONE' && newTask.status === 'done')) {
         celebrate?.()
       }
@@ -151,21 +151,18 @@ const useAgendaEntities = () => {
         const description = type.startsWith('task')
           ? 'Task was hidden because it dose not match any of your filters.'
           : 'Objective was hidden because it dose not match any of your filters.'
-        notification.info({
-          message,
-          description,
-          duration: 0,
-        })
+        if (entities.some((entity) => entity.id === id)) notification.info({ message, description, duration: 0 })
         setEntities((_tasks) => _tasks.filter((task) => task.id !== id && !isReplacedHistory(task)))
         return newTask
       }
       const history = completedOccurrence ? projectCompletionHistory(newTask) : []
-      setEntities((_tasks) =>
-        _tasks.flatMap((task) => {
+      setEntities((_tasks) => {
+        const updated = _tasks.flatMap((task) => {
           if (isReplacedHistory(task)) return []
           return task.id === id ? [{ ...task, ...newTask }, ...history] : [task]
-        }),
-      )
+        })
+        return _tasks.some((task) => task.id === id) ? updated : [...updated, newTask, ...history]
+      })
       return newTask
     })
   }

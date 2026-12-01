@@ -1,172 +1,162 @@
-import type { MessageInstance } from 'antd/es/message/interface'
-import { isDayjs, type Dayjs } from 'dayjs'
-import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { object, string, optional, special, type Output, safeParse, array, number, union, picklist } from 'valibot'
+import { isEqual } from 'lodash-es'
+import { useRef, useState } from 'react'
 
 import { genDurationString, parseDurationString } from '@/Agenda3/helpers/block'
-import type { TaskRecurrence } from '@/Agenda3/helpers/taskRecurrence'
+import { validateRecurringSchedule } from '@/Agenda3/helpers/taskRecurrence'
 import { getTaskSessions, serializeSessions, validateSessions } from '@/Agenda3/helpers/taskSessions'
 import { getTaskTimeTotals } from '@/Agenda3/helpers/taskTime'
-import type { ScheduleValidator } from '@/Agenda3/helpers/workingHours'
+import { ScheduleValidationError, type ScheduleValidator } from '@/Agenda3/helpers/workingHours'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
-import type { AgendaEntity, AgendaEntityDeadline } from '@/types/entity'
-import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
-import { TASK_PRIORITIES } from '@/types/taskPriority'
-import { TASK_SIZES } from '@/types/taskSize'
+import useAutosave, { AUTOSAVE_DELAY, InvalidAutosaveValue } from '@/Agenda3/hooks/useAutosave'
+import type { AgendaEntity } from '@/types/entity'
+import type { TimeLog } from '@/types/task'
 
-import { genStart } from './useCreate'
+import { genStart, type CreateTaskForm } from './useCreate'
 
-const DayjsSchema = special<Dayjs>((input) => isDayjs(input) && input.isValid())
-const SessionsSchema = array(object({ id: string(), start: DayjsSchema, end: DayjsSchema }))
-const BaseFormSchema = object({
-  title: string(),
-  endDateVal: optional(DayjsSchema),
-  startTime: optional(string()),
-  deadlineTime: optional(string()),
-  estimatedTime: optional(string()),
-  timeLogs: optional(
-    array(
-      object({
-        start: DayjsSchema,
-        end: DayjsSchema,
-        amount: number(),
-      }),
-    ),
-  ),
-  projectId: optional(string()),
-  bindObjectiveId: optional(string()),
-  size: optional(picklist(TASK_SIZES)),
-  priority: optional(picklist(TASK_PRIORITIES)),
-  sessions: optional(SessionsSchema),
-})
-const StartFormSchema = object({
-  ...BaseFormSchema.entries,
-  startDateVal: DayjsSchema,
-  deadlineDateVal: optional(DayjsSchema),
-})
-const DeadlineFormSchema = object({
-  ...BaseFormSchema.entries,
-  startDateVal: optional(DayjsSchema),
-  deadlineDateVal: DayjsSchema,
-})
-const SessionFormSchema = object({
-  ...BaseFormSchema.entries,
-  sessions: SessionsSchema,
-  startDateVal: optional(DayjsSchema),
-  deadlineDateVal: optional(DayjsSchema),
-})
-const EditFormSchema = union([StartFormSchema, DeadlineFormSchema, SessionFormSchema])
-type EditTaskForm = Output<typeof EditFormSchema>
-type EditTaskFormNoValidation = Partial<EditTaskForm> & { recurrence?: TaskRecurrence }
-const useEdit = (
-  initialTask: AgendaEntity | null,
-  messageApi: MessageInstance,
-  validateSchedule?: ScheduleValidator,
-) => {
-  const { t } = useTranslation()
-  const { updateEntity } = useAgendaEntities()
-  const initialFormData = {
-    title: initialTask?.title || '',
-    startDateVal: initialTask?.start,
-    endDateVal: initialTask?.end,
-    deadlineDateVal: initialTask?.deadline?.value,
-    deadlineTime:
-      initialTask?.deadline && !initialTask.deadline.allDay ? initialTask.deadline.value.format('HH:mm') : undefined,
-    startTime: initialTask?.start && !initialTask.allDay ? initialTask.start.format('HH:mm') : undefined,
-    estimatedTime: initialTask?.estimatedTime ? genDurationString(initialTask.estimatedTime) : undefined,
-    timeLogs: initialTask?.timeLogs || [],
-    projectId: initialTask?.project?.id,
-    bindObjectiveId: initialTask?.bindObjectiveId,
-    size: initialTask?.size,
-    priority: initialTask?.priority,
-    recurrence: initialTask?.recurrence,
-    sessions:
-      initialTask && (getTaskSessions(initialTask).length || initialTask.sessions !== undefined)
-        ? getTaskSessions(initialTask)
-        : undefined,
+type TaskForm = Partial<CreateTaskForm> & { timeLogs?: TimeLog[] }
+type TaskUpdate = AgendaEntity & { projectId?: string }
+
+const toForm = (task: AgendaEntity | null): TaskForm => {
+  const sessions = task ? getTaskSessions(task) : []
+  return {
+    title: task?.title ?? '',
+    startDateVal: task?.start,
+    startTime: task?.start && !task.allDay ? task.start.format('HH:mm') : undefined,
+    endDateVal: task?.end,
+    deadlineDateVal: task?.deadline?.value,
+    deadlineTime: task?.deadline && !task.deadline.allDay ? task.deadline.value.format('HH:mm') : undefined,
+    estimatedTime: task?.estimatedTime ? genDurationString(task.estimatedTime) : undefined,
+    timeLogs: task?.timeLogs ?? [],
+    projectId: task?.project.id,
+    size: task?.size,
+    priority: task?.priority,
+    recurrence: task?.recurrence,
+    sessions: sessions.length || task?.sessions !== undefined ? sessions : undefined,
   }
-  const [formData, setFormData] = useState<EditTaskFormNoValidation>(initialFormData)
+}
 
-  const allDay = !formData.startTime
-  const start = formData.startDateVal ? genStart(allDay, formData.startDateVal, formData.startTime) : undefined
-  const deadline = formData.deadlineDateVal
-    ? ({
-        value: genStart(!formData.deadlineTime, formData.deadlineDateVal, formData.deadlineTime),
-        allDay: !formData.deadlineTime,
-      } satisfies AgendaEntityDeadline)
+const formStart = (form: TaskForm) =>
+  form.startDateVal ? genStart(!form.startTime, form.startDateVal, form.startTime) : undefined
+
+const formDeadline = (form: TaskForm) =>
+  form.deadlineDateVal
+    ? { value: genStart(!form.deadlineTime, form.deadlineDateVal, form.deadlineTime), allDay: !form.deadlineTime }
     : undefined
 
-  const updateFormData = (data: EditTaskFormNoValidation) => {
-    setFormData((_data) => {
-      const newData = {
-        ..._data,
-        ...data,
-      }
-      // Moving just the start of a range keeps its original span.
-      if (data.startDateVal && !('endDateVal' in data) && _data.startDateVal && _data.endDateVal) {
-        newData.endDateVal = data.startDateVal.add(_data.endDateVal.diff(_data.startDateVal, 'day'), 'day')
-      }
-      return newData
-    })
+const scheduleFields = ({ startDateVal, startTime, endDateVal, sessions, recurrence }: TaskForm) => ({
+  startDateVal,
+  startTime,
+  endDateVal,
+  sessions,
+  recurrence,
+})
+
+function schedulePatch(form: TaskForm, task: AgendaEntity): Partial<TaskUpdate> {
+  const start = formStart(form)
+  if (form.endDateVal && (!start || form.endDateVal.isBefore(start, 'day'))) {
+    throw new InvalidAutosaveValue('End date must not precede start date')
   }
-  const reset = () => {
-    setFormData(initialFormData)
+  try {
+    if (form.sessions) validateSessions(form.sessions)
+    if (form.recurrence) validateRecurringSchedule(form.sessions ?? [], form.recurrence)
+  } catch (error) {
+    throw new InvalidAutosaveValue((error as Error).message)
   }
-  const edit = async () => {
-    // start 与 deadline 不能同时为空
-    if (!start && !deadline && formData.sessions === undefined) {
-      const message = t('Pleasse specify start or deadline')
-      messageApi.error(message)
-      throw new Error(message)
-    }
-    if (formData.title?.trim()?.length === 0) {
-      const message = t('Title cannot be empty')
-      messageApi.error(message)
-      throw new Error(message)
-    }
-    const result = safeParse(EditFormSchema, formData)
-    if (!result.success || !initialTask) {
-      messageApi.error('Failed to edit task block')
-      console.error('Failed to edit task block', result)
-      throw new Error('Failed to edit task block')
-    }
-    if (formData.endDateVal && (!start || formData.endDateVal.isBefore(start, 'day'))) {
-      const message = t('End date must not precede start date')
-      messageApi.error(message)
-      throw new Error(message)
-    }
-    const estimatedTime = result.output.estimatedTime
-    if (formData.sessions !== undefined) validateSessions(formData.sessions)
-    const sessionsChanged =
-      formData.sessions !== undefined &&
-      serializeSessions(formData.sessions) !== serializeSessions(getTaskSessions(initialTask))
-    return updateEntity({
-      type: 'task',
-      id: initialTask.id,
-      originalTask: initialTask,
-      ...(validateSchedule && { validateSchedule }),
-      data: {
-        ...initialTask,
-        ...result.output,
-        sessions: sessionsChanged ? formData.sessions : initialTask.sessions,
-        ...(initialTask.recurrence || formData.recurrence ? { recurrence: formData.recurrence } : {}),
-        allDay: formData.sessions === undefined ? allDay : initialTask.allDay,
-        // start 与 deadline 不能同时为空
-        start: formData.sessions === undefined ? start : initialTask.start,
-        deadline: deadline as AgendaEntityDeadline,
-        end: result.output.endDateVal,
-        estimatedTime: estimatedTime ? parseDurationString(estimatedTime) : undefined,
-        // Actual is derived again after saving, never stored in the block.
-        actualTime: undefined,
-        projectId: result.output.projectId,
+  const sessionsChanged =
+    form.sessions !== undefined && serializeSessions(form.sessions) !== serializeSessions(getTaskSessions(task))
+  return {
+    ...(form.sessions === undefined && { start, allDay: !form.startTime }),
+    end: form.endDateVal,
+    sessions: sessionsChanged ? form.sessions : task.sessions,
+    ...(form.recurrence || task.recurrence ? { recurrence: form.recurrence } : {}),
+  }
+}
+
+const useEdit = (initialTask: AgendaEntity | null, validateSchedule?: ScheduleValidator, canWrite?: () => boolean) => {
+  const { updateEntity } = useAgendaEntities()
+  const autosave = useAutosave()
+  const saved = useRef(initialTask)
+  const [formData, setFormData] = useState(() => toForm(initialTask))
+  const draft = useRef(formData)
+
+  const save = (key: string, patchFor: (task: AgendaEntity) => Partial<TaskUpdate>, delay = 0) => {
+    autosave.change(
+      key,
+      async (isCurrent) => {
+        const previous = saved.current
+        if (!previous || !isCurrent() || canWrite?.() === false) return
+        const patch = patchFor(previous)
+        const baseline = { ...previous, projectId: previous.project.id }
+        if (Object.entries(patch).every(([field, value]) => isEqual(value, baseline[field]))) return
+        try {
+          const result = await updateEntity({
+            type: 'task',
+            id: previous.id,
+            data: { ...baseline, ...patch },
+            originalTask: previous,
+            ...(key === 'schedule' && { validateSchedule }),
+            canWrite,
+          })
+          saved.current = result
+          const currentSchedule = scheduleFields(draft.current)
+          if (
+            canWrite?.() !== false &&
+            (key === 'schedule' ? isCurrent() : isEqual(currentSchedule, scheduleFields(toForm(previous))))
+          ) {
+            const savedSchedule = scheduleFields(toForm(result))
+            if (!isEqual(currentSchedule, savedSchedule)) {
+              draft.current = { ...draft.current, ...savedSchedule }
+              setFormData(draft.current)
+            }
+          }
+        } catch (error) {
+          if (error instanceof ScheduleValidationError) throw new InvalidAutosaveValue(error.message)
+          throw error
+        }
       },
-    }) as Promise<AgendaTaskWithStartOrDeadline>
+      delay,
+    )
   }
 
+  const updateFormData = (data: TaskForm, delay?: number) => {
+    const current = draft.current
+    const next = { ...current, ...data }
+    if (data.startDateVal && !('endDateVal' in data) && current.startDateVal && current.endDateVal) {
+      next.endDateVal = data.startDateVal.add(current.endDateVal.diff(current.startDateVal, 'day'), 'day')
+    }
+    draft.current = next
+    setFormData(next)
+
+    if ('title' in data) {
+      if (!next.title?.trim()) autosave.reject('title', 'Title cannot be empty')
+      else save('title', () => ({ title: next.title!.trim() }), AUTOSAVE_DELAY)
+    }
+    if ('estimatedTime' in data) {
+      const value = next.estimatedTime?.trim()
+      if (value && !/^(?:\d+h(?:\s*\d+m)?|\d+m)$/i.test(value)) {
+        autosave.reject('estimatedTime', 'Enter a duration such as 30m or 1h30m.')
+      } else {
+        const estimatedTime = value ? parseDurationString(value) || undefined : undefined
+        save('estimatedTime', () => ({ estimatedTime }), delay ?? AUTOSAVE_DELAY)
+      }
+    }
+    for (const field of ['size', 'priority', 'projectId', 'timeLogs'] as const) {
+      if (field in data) save(field, () => ({ [field]: next[field] }))
+    }
+    if ('deadlineDateVal' in data || 'deadlineTime' in data) {
+      save('deadline', () => ({ deadline: formDeadline(next) }))
+    }
+    if (Object.keys(scheduleFields(next)).some((field) => field in data)) {
+      save('schedule', (task) => schedulePatch(next, task), delay)
+    }
+  }
+
+  const start = formStart(formData)
+  const allDay = !formData.startTime
   return {
+    autosave,
+    getSaved: () => saved.current,
     timeTotals: getTaskTimeTotals({
-      ...initialTask,
       allDay,
       start,
       end: formData.endDateVal,
@@ -176,11 +166,9 @@ const useEdit = (
     }),
     formData,
     updateFormData,
-    reset,
-    edit,
     allDay,
     start,
-    deadline,
+    deadline: formDeadline(formData),
   }
 }
 

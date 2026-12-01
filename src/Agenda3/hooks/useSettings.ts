@@ -1,20 +1,22 @@
 import { useLocalStorageValue } from '@react-hookz/web'
 import { useAtom } from 'jotai'
-import { cloneDeep, set, merge } from 'lodash-es'
+import { cloneDeep, get, isEqual, set, merge } from 'lodash-es'
 
 import { type Settings, settingsAtom, type Filter, DEFAULT_SETTINGS } from '@/Agenda3/models/settings'
 import initializeDayjs from '@/register/dayjs'
+
+type SettingValue = number | string | boolean | undefined | Filter[] | string[]
 
 const isPlugin = import.meta.env.VITE_MODE === 'plugin'
 const useSettings = () => {
   const [settings, setAtomSettings] = useAtom(settingsAtom)
   const { set: setLocalStorage, value: valueLocalStorage } = useLocalStorageValue<Settings>('settings')
 
-  const setSettings = (key: string, value: number | string | boolean | undefined | Filter[] | string[]) => {
-    if (key === 'general.startOfWeek') {
-      initializeDayjs(Number(value))
-    }
+  const setSettings = (key: string, update: SettingValue | ((settings: Settings) => SettingValue)) => {
     setAtomSettings((oldSettings) => {
+      const value = typeof update === 'function' ? update(oldSettings) : update
+      if (typeof update === 'function' && isEqual(value, get(oldSettings, key))) return oldSettings
+      if (key === 'general.startOfWeek') initializeDayjs(Number(value))
       const newSettings = set(cloneDeep(oldSettings), key, value)
       if (isPlugin) {
         if (Array.isArray(value)) {

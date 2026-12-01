@@ -135,13 +135,15 @@ export function mergeSessionEdits(current: PlannedSession[], original: PlannedSe
   const result = new Map(current.map((session) => [session.id, session]))
   for (const previous of original) {
     const next = edited.find((session) => session.id === previous.id)
-    if (sameSession(previous, next)) continue
-    if (!sameSession(result.get(previous.id), previous))
+    const currentSession = result.get(previous.id)
+    if (sameSession(previous, next) || sameSession(currentSession, next)) continue
+    if (!sameSession(currentSession, previous))
       throw new Error('This session changed elsewhere. Reopen the task and try again.')
     if (next) result.set(next.id, next)
     else result.delete(previous.id)
   }
   for (const session of edited.filter((entry) => !original.some((old) => old.id === entry.id))) {
+    if (sameSession(result.get(session.id), session)) continue
     if (result.has(session.id)) throw new Error('This session already exists. Reopen the task.')
     result.set(session.id, session)
   }

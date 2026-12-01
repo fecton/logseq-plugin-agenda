@@ -1,71 +1,76 @@
-import React from 'react'
-import { useState } from 'react'
-import { type Output, number, object, string, picklist } from 'valibot'
+import { isEqual } from 'lodash-es'
+import { useRef, useState } from 'react'
 
-import { updateBlockTaskStatus } from '@/Agenda3/helpers/block'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import useAutosave, { AUTOSAVE_DELAY } from '@/Agenda3/hooks/useAutosave'
 import type { AgendaObjective } from '@/types/objective'
 
 import { BaseObjectiveModal } from './BaseObjectiveModal'
 
-const editFormSchema = object({
-  title: string(),
-  objective: object({
-    type: picklist(['week', 'month']),
-    year: number(),
-    number: number(),
-  }),
-})
-export type EditObjectiveForm = Output<typeof editFormSchema>
+export type EditObjectiveForm = Pick<AgendaObjective, 'title' | 'objective'>
 
-type EditObjectiveModalProps = {
-  children: React.ReactNode
+export default function EditObjectiveModal({
+  initialData,
+  onClose,
+  canWrite,
+}: {
   initialData: AgendaObjective
-}
-const EditObjectiveModal = ({ children, initialData }: EditObjectiveModalProps) => {
-  const _initialData = { title: initialData.title, objective: initialData.objective }
-  const [formData, setFormData] = useState<EditObjectiveForm>(_initialData)
-
+  onClose: () => void
+  canWrite: () => boolean
+}) {
+  const [formData, setFormData] = useState({ title: initialData.title, objective: initialData.objective })
+  const saved = useRef(initialData)
   const { updateEntity, deleteEntity } = useAgendaEntities()
+  const autosave = useAutosave()
 
-  const updateFormData = (data: Partial<EditObjectiveForm>) => {
-    console.log('[faiz:] === updateFormData', data)
-    setFormData((_data) => ({
-      ..._data,
-      ...data,
-    }))
-  }
-  const edit = async () => {
-    return updateEntity({
-      type: 'objective',
-      id: initialData.id,
-      data: formData,
-    })
-  }
-  const handleDelete = () => {
-    deleteEntity(initialData.id)
-  }
-  const handleSwitchStatus = async (status: 'todo' | 'done') => {
-    return updateEntity({
-      type: 'objective-status',
-      id: initialData.id,
-      data: status,
-    })
+  const updateFormData = (patch: Partial<EditObjectiveForm>) => {
+    setFormData((previous) => ({ ...previous, ...patch }))
+    for (const field of ['title', 'objective'] as const) {
+      if (!(field in patch)) continue
+      const value = field === 'title' ? patch.title?.trim() : patch.objective
+      if (!value) {
+        autosave.reject(field, 'Title cannot be empty')
+        continue
+      }
+      autosave.change(
+        field,
+        async () => {
+          if (!canWrite() || isEqual(saved.current[field], value)) return
+          const updated = await updateEntity({
+            type: 'objective',
+            id: initialData.id,
+            data: { [field]: value },
+            canWrite,
+          })
+          if (updated.objective) saved.current = { ...updated, objective: updated.objective }
+        },
+        field === 'title' ? AUTOSAVE_DELAY : 0,
+      )
+    }
   }
 
   return (
     <BaseObjectiveModal
       type="edit"
-      initialObjective={initialData}
+      initialObjective={saved.current}
       formData={formData}
       updateFormData={updateFormData}
-      action={edit}
-      onDelete={handleDelete}
-      onSwitchObjectiveStatus={handleSwitchStatus}
-    >
-      {children}
-    </BaseObjectiveModal>
+      autosave={autosave}
+      onClose={onClose}
+      onDelete={() => {
+        if (canWrite()) deleteEntity(initialData.id)
+      }}
+      onSwitchObjectiveStatus={async (status) => {
+        if (canWrite()) {
+          await updateEntity({
+            type: 'objective-status',
+            id: initialData.id,
+            data: status,
+            originalEntity: saved.current,
+            canWrite,
+          })
+        }
+      }}
+    />
   )
 }
-
-export default EditObjectiveModal

@@ -18,6 +18,7 @@ import { track } from '@/Agenda3/helpers/umami'
 import { getDaysBetween } from '@/Agenda3/helpers/util'
 import type { ScheduleValidator } from '@/Agenda3/helpers/workingHours'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { AUTOSAVE_DELAY } from '@/Agenda3/hooks/useAutosave'
 import usePages from '@/Agenda3/hooks/usePages'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -33,11 +34,19 @@ import TaskPrioritySelect from '../../forms/TaskPrioritySelect'
 import TaskSizeSelect from '../../forms/TaskSizeSelect'
 import LogseqLogo from '../../icons/LogseqLogo'
 import PageIcon from '../../icons/PageIcon'
+import AutosaveFeedback from '../AutosaveFeedback'
 import Repeat from './Repeat'
 import Sessions from './Sessions'
 import TimeLogComponent from './TimeLog'
 import useCreate, { type CreateTaskForm } from './useCreate'
 import useEdit from './useEdit'
+
+export type TaskEditInfo = {
+  type: 'edit'
+  initialTaskData: AgendaEntity
+  sessionId?: string
+  occurrenceStart?: Dayjs | null
+}
 
 const TaskModal = ({
   open,
@@ -48,6 +57,7 @@ const TaskModal = ({
   onDelete,
   triggerClassName,
   validateSchedule,
+  canWrite,
 }: {
   open?: boolean
   onCancel?: () => void
@@ -56,17 +66,13 @@ const TaskModal = ({
   children?: React.ReactNode
   triggerClassName?: string
   validateSchedule?: ScheduleValidator
+  canWrite?: () => boolean
   info:
     | {
         type: 'create'
         initialData: Partial<CreateTaskForm>
       }
-    | {
-        type: 'edit'
-        initialTaskData: AgendaEntity
-        sessionId?: string
-        occurrenceStart?: Dayjs | null
-      }
+    | TaskEditInfo
 }) => {
   const { t } = useTranslation()
   const [messageApi, contextHolder] = message.useMessage()
@@ -88,24 +94,20 @@ const TaskModal = ({
   const { deleteEntity, updateEntity } = useAgendaEntities()
 
   const createHookResult = useCreate(info.type === 'create' ? info.initialData : null, messageApi, validateSchedule)
-  const editHookResult = useEdit(info.type === 'edit' ? info.initialTaskData : null, messageApi, validateSchedule)
-  const {
-    formData,
-    updateFormData,
-    reset: resetFormData,
-    allDay,
-    start,
-    deadline,
-    timeTotals,
-  } = info.type === 'create' ? createHookResult : editHookResult
+  const editHookResult = useEdit(info.type === 'edit' ? info.initialTaskData : null, validateSchedule, canWrite)
+  const { autosave } = editHookResult
+  const { formData, allDay, start, deadline, timeTotals } = info.type === 'create' ? createHookResult : editHookResult
   const { create } = createHookResult
   useEffect(() => {
-    if (_open) resetFormData()
+    if (_open && info.type === 'create') createHookResult.reset()
   }, [_open])
-  const { edit } = editHookResult
-  const action = info.type === 'edit' ? edit : create
   const editDisabled =
     info.type === 'edit' && (info.initialTaskData.recurringPast || isLogseqRepeating(info.initialTaskData))
+  const updateFormData = (data: Parameters<typeof editHookResult.updateFormData>[0], delay?: number) => {
+    if (editDisabled) return
+    if (info.type === 'edit') editHookResult.updateFormData(data, delay)
+    else createHookResult.updateFormData(data)
+  }
   const nativeOccurrence =
     info.type === 'edit'
       ? getNativeOccurrence(
@@ -114,6 +116,7 @@ const TaskModal = ({
         )
       : undefined
   const occurrenceReadOnly = editDisabled && !nativeOccurrence
+  const taskStatus = info.type === 'edit' ? (editHookResult.getSaved() ?? info.initialTaskData).status : undefined
   const sessionError = info.type === 'edit' ? info.initialTaskData.sessionsError : undefined
   const recurrenceError = info.type === 'edit' ? info.initialTaskData.recurrenceError : undefined
   const sessionDuration = formData.estimatedTime ? parseDurationString(formData.estimatedTime) : undefined
@@ -128,17 +131,22 @@ const TaskModal = ({
   const showStartTimeFormatter = allDay ? SHOW_DATE_FORMATTER : SHOW_DATETIME_FORMATTER
   const showDeadlineTimeFormatter = deadline?.allDay ? SHOW_DATE_FORMATTER : SHOW_DATETIME_FORMATTER
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (saving) return
+    if (info.type === 'edit' && !(await autosave.flush())) return
     setInternalOpen(false)
     onCancel?.()
   }
   const handleOk = async () => {
-    if (saving || editDisabled) return
+    if (info.type === 'edit') {
+      await handleCancel()
+      return
+    }
+    if (saving) return
     track(`Task Modal: Ok Button`, { type: info.type })
     setSaving(true)
     try {
-      const task = await action()
+      const task = await create()
       if (!task) throw new Error('Failed to save task')
       onOk?.()
       setInternalOpen(false)
@@ -148,8 +156,8 @@ const TaskModal = ({
       setSaving(false)
     }
   }
-  const handleDelete = async () => {
-    if (info.type === 'edit' && !occurrenceReadOnly) {
+  const handleDelete = () => {
+    if (info.type === 'edit' && !occurrenceReadOnly && !autosave.saving && canWrite?.() !== false) {
       deleteEntity(info.initialTaskData.id)
       onDelete?.(info.initialTaskData.id)
       setInternalOpen(false)
@@ -158,10 +166,10 @@ const TaskModal = ({
   const handleSwitchRangeMode = (mode: 'range' | 'date') => {
     const start = formData.startDateVal ?? dayjs()
     const end = mode === 'range' ? start.add(1, 'day') : undefined
-    updateFormData({ endDateVal: end })
+    updateFormData({ startDateVal: start, endDateVal: end })
   }
   const reset = () => {
-    resetFormData()
+    if (info.type === 'create') createHookResult.reset()
     setMode('Normal')
     titleInputRef.current?.blur()
   }
@@ -196,11 +204,14 @@ const TaskModal = ({
     if (info.type !== 'edit' || occurrenceReadOnly || saving) return
     setSaving(true)
     try {
+      if ((autosave.saving && !(await autosave.flush())) || autosave.failed || canWrite?.() === false) return
       await updateEntity({
         type: 'task-status',
         id: info.initialTaskData.id,
         data: status,
         completionSource,
+        originalEntity: editHookResult.getSaved() ?? info.initialTaskData,
+        canWrite,
         ...(nativeOccurrence && { nativeOccurrence }),
       })
       onOk?.()
@@ -231,10 +242,10 @@ const TaskModal = ({
         event.stopPropagation()
       } else if (event.code === 'Enter' && mainModifierKey) {
         // toggle TODO status on pressing ctrl+Enter (or cmd+Enter on Mac)
-        if (info.type === 'edit' && info.initialTaskData.status === 'done') {
+        if (info.type === 'edit' && taskStatus === 'done') {
           onSwitchTaskStatus('todo')
         }
-        if (info.type === 'edit' && info.initialTaskData.status === 'todo') {
+        if (info.type === 'edit' && taskStatus === 'todo') {
           onSwitchTaskStatus('done', completeButtonRef.current ?? undefined)
         }
         event.stopPropagation()
@@ -266,13 +277,11 @@ const TaskModal = ({
         keyboard={false}
         maskClosable={false}
         onCancel={handleCancel}
-        okText={info.type === 'create' ? 'Add Task' : 'Save'}
-        onOk={handleOk}
         afterClose={reset}
         footer={
           <div className="flex items-center justify-between">
             <div>
-              {info.type === 'edit' && info.initialTaskData.status === 'todo' && !occurrenceReadOnly ? (
+              {info.type === 'edit' && taskStatus === 'todo' && !occurrenceReadOnly ? (
                 <Button
                   ref={completeButtonRef}
                   className="inline-flex items-center px-2"
@@ -283,7 +292,7 @@ const TaskModal = ({
                   {t(nativeOccurrence ? 'Complete occurrence' : 'Complete')}
                 </Button>
               ) : null}
-              {info.type === 'edit' && info.initialTaskData.status === 'done' && !occurrenceReadOnly ? (
+              {info.type === 'edit' && taskStatus === 'done' && !occurrenceReadOnly ? (
                 <Button
                   className="inline-flex items-center px-2"
                   disabled={saving}
@@ -302,7 +311,7 @@ const TaskModal = ({
                 >
                   <Button
                     className="inline-flex items-center px-2 hover:!border-red-500 hover:!text-red-500"
-                    disabled={saving}
+                    disabled={saving || autosave.saving}
                     icon={<RiDeleteBin4Line />}
                   >
                     {t('Delete task')}
@@ -314,8 +323,9 @@ const TaskModal = ({
                   className="inline-flex items-center justify-center text-gray-400"
                   shape="circle"
                   icon={<LogseqLogo />}
-                  onClick={() => {
-                    navToLogseqBlock(info.initialTaskData, currentGraph)
+                  onClick={async () => {
+                    if (!(await autosave.flush()) || canWrite?.() === false) return
+                    navToLogseqBlock(editHookResult.getSaved() ?? info.initialTaskData, currentGraph)
                     onCancel?.()
                     setInternalOpen(false)
                   }}
@@ -324,11 +334,13 @@ const TaskModal = ({
             </div>
             <div>
               <Button key="cancel" onClick={handleCancel} disabled={saving}>
-                {t('Cancel')}
+                {t(info.type === 'create' ? 'Cancel' : 'Close')}
               </Button>
-              <Button key="ok" type="primary" onClick={handleOk} disabled={editDisabled} loading={saving}>
-                {info.type === 'create' ? t('Add Task') : t('Save')}
-              </Button>
+              {info.type === 'create' && (
+                <Button key="ok" type="primary" onClick={handleOk} loading={saving}>
+                  {t('Add Task')}
+                </Button>
+              )}
             </div>
           </div>
         }
@@ -341,6 +353,7 @@ const TaskModal = ({
           prefix="#"
           options={pages.map((page) => ({ value: page.originalName, label: page.originalName, key: page.id }))}
           value={formData.title}
+          disabled={editDisabled}
           onChange={(val) => updateFormData({ title: val.replace(/\n/, '') })}
           notFoundContent={
             <Button type="link" size="small" onClick={createPage}>
@@ -360,8 +373,12 @@ const TaskModal = ({
                 bordered={false}
                 suffixIcon={null}
                 value={[formData.startDateVal ?? dayjs(), formData.endDateVal]}
-                // @ts-expect-error type correct
-                onChange={(val: [Dayjs, Dayjs]) => val && updateFormData({ startDateVal: val[0], endDateVal: val[1] })}
+                disabled={editDisabled}
+                onChange={(val) => {
+                  if (val?.[0] && val[1]) updateFormData({ startDateVal: val[0], endDateVal: val[1] })
+                  else if (!val)
+                    updateFormData({ startDateVal: undefined, endDateVal: undefined, startTime: undefined })
+                }}
               />
               <BsCalendar4Event
                 className="invisible cursor-pointer text-gray-400 group-hover:visible"
@@ -377,25 +394,28 @@ const TaskModal = ({
             <div className="group flex items-center gap-1">
               <Popover
                 trigger={['click']}
+                open={editDisabled ? false : undefined}
+                destroyTooltipOnHide
                 arrow={false}
                 placement="bottomLeft"
-                onOpenChange={(open) => {
-                  if (open && formData.startDateVal === undefined) {
-                    updateFormData({ startDateVal: dayjs() })
-                  }
-                }}
                 content={
                   <div className="w-[300px] p-2">
                     <Calendar
                       fullscreen={false}
-                      value={formData.startDateVal}
-                      onChange={(val) => updateFormData({ startDateVal: val })}
+                      defaultValue={formData.startDateVal ?? dayjs()}
+                      onSelect={(val, { source }) => source === 'date' && updateFormData({ startDateVal: val })}
                     />
                     <TimeSelect
                       bordered
                       placeholder="Time"
                       value={formData.startTime}
-                      onChange={(val) => updateFormData({ startTime: val })}
+                      disabled={editDisabled}
+                      onChange={(val) =>
+                        updateFormData({
+                          startTime: val,
+                          ...(val && !formData.startDateVal && { startDateVal: dayjs() }),
+                        })
+                      }
                     />
                   </div>
                 }
@@ -439,8 +459,11 @@ const TaskModal = ({
               repeating={Boolean(formData.recurrence)}
               selectedId={info.type === 'edit' ? info.sessionId : undefined}
               open={Boolean(_open)}
-              onChange={(sessions) =>
-                updateFormData({ sessions, recurrence: sessions.length ? formData.recurrence : undefined })
+              onChange={(sessions, typing) =>
+                updateFormData(
+                  { sessions, recurrence: sessions.length ? formData.recurrence : undefined },
+                  typing ? AUTOSAVE_DELAY : 0,
+                )
               }
             />
             {_open && sessions.length > 0 && !sessionError && !recurrenceError ? (
@@ -448,7 +471,7 @@ const TaskModal = ({
                 sessions={sessions}
                 value={formData.recurrence}
                 disabled={saving}
-                onChange={(recurrence) => updateFormData({ recurrence })}
+                onChange={(recurrence, typing) => updateFormData({ recurrence }, typing ? AUTOSAVE_DELAY : 0)}
               />
             ) : null}
           </>
@@ -466,7 +489,8 @@ const TaskModal = ({
             aria-label={t('Estimated Time')}
             placeholder="—"
             disabled={editDisabled || saving}
-            onChange={(val) => updateFormData({ estimatedTime: val })}
+            onChange={(val) => updateFormData({ estimatedTime: val }, val ? AUTOSAVE_DELAY : 0)}
+            onSelect={(val) => updateFormData({ estimatedTime: val }, 0)}
           />
         </div>
         {/* ========= Estimated Time End ========= */}
@@ -530,6 +554,7 @@ const TaskModal = ({
               {editHookResult.formData.timeLogs?.map((timeLog, index) => (
                 <div key={index} className="group flex w-[220px] items-center justify-between">
                   <TimeLogComponent
+                    disabled={editDisabled}
                     value={{ start: timeLog.start, end: timeLog.end, amount: timeLog.amount }}
                     onChange={(newTimeLog) => updateTimeLog(index, newTimeLog)}
                   />
@@ -565,25 +590,28 @@ const TaskModal = ({
           <div className="group flex items-center gap-1">
             <Popover
               trigger={['click']}
+              open={editDisabled ? false : undefined}
+              destroyTooltipOnHide
               arrow={false}
               placement="bottomLeft"
-              onOpenChange={(open) => {
-                if (open && formData.deadlineDateVal === undefined) {
-                  updateFormData({ deadlineDateVal: dayjs().add(1, 'day') })
-                }
-              }}
               content={
                 <div className="w-[300px] p-2">
                   <Calendar
                     fullscreen={false}
-                    value={formData.deadlineDateVal}
-                    onChange={(val) => updateFormData({ deadlineDateVal: val })}
+                    defaultValue={formData.deadlineDateVal ?? dayjs().add(1, 'day')}
+                    onSelect={(val, { source }) => source === 'date' && updateFormData({ deadlineDateVal: val })}
                   />
                   <TimeSelect
                     bordered
                     placeholder="Time"
                     value={formData.deadlineTime}
-                    onChange={(val) => updateFormData({ deadlineTime: val })}
+                    disabled={editDisabled}
+                    onChange={(val) =>
+                      updateFormData({
+                        deadlineTime: val,
+                        ...(val && !formData.deadlineDateVal && { deadlineDateVal: dayjs().add(1, 'day') }),
+                      })
+                    }
                   />
                 </div>
               }
@@ -592,7 +620,7 @@ const TaskModal = ({
                 {formData.deadlineDateVal && deadline ? (
                   <div className="flex items-center gap-1">
                     <span>{deadline.value.format(showDeadlineTimeFormatter)}</span>
-                    {info.type === 'create' || (info.type === 'edit' && info.initialTaskData.status !== 'done') ? (
+                    {info.type === 'create' || (info.type === 'edit' && taskStatus !== 'done') ? (
                       <div className="flex items-center rounded bg-zinc-500/10 px-1 text-xs font-normal text-zinc-400 dark:bg-white/20">
                         <CgSandClock className="text-xs" />
                         <span className="italic">{getDaysBetween(dayjs(), deadline.value)}</span>
@@ -622,11 +650,13 @@ const TaskModal = ({
           </div>
           <PageSelect
             showPageColor={groupType === 'page'}
+            disabled={editDisabled}
             value={formData.projectId}
             onChange={(val) => updateFormData({ projectId: val })}
           />
         </div>
         {/* ========= Page End ========= */}
+        {info.type === 'edit' && <AutosaveFeedback autosave={autosave} onDiscard={handleCancel} />}
 
         {/* <Divider className="!m-0" orientation="center" orientationMargin={0} dashed>
           <Button

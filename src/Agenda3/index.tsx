@@ -12,6 +12,7 @@ import { cn } from '@/util/util'
 
 import MultipleView from './components/MainArea'
 import Sidebar from './components/Sidebar'
+import EditDialogHost from './components/modals/EditDialogHost'
 import useSettings from './hooks/useSettings'
 import { init as initI18n } from './locales/i18n'
 
@@ -75,6 +76,7 @@ const Dashboard = () => {
 
       {/* ========== Sidebar ========= */}
       <Sidebar />
+      <EditDialogHost />
 
       {/* ========== Toolbar ======== */}
       {/* <div></div> */}

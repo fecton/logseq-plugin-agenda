@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { Provider } from 'jotai'
 import React from 'react'
@@ -10,12 +10,14 @@ import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
 
 import NeedsReview from './NeedsReview'
+import EditDialogHost from './modals/EditDialogHost'
 
 const { updateEntity } = vi.hoisted(() => ({ updateEntity: vi.fn() }))
 vi.mock('@/Agenda3/hooks/useAgendaEntities', () => ({ default: () => ({ updateEntity }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (value: string) => value }) }))
 vi.mock('./modals/TaskModal', () => ({ default: ({ onCancel }) => <button onClick={onCancel}>Cancel editor</button> }))
 afterEach(() => {
+  cleanup()
   vi.clearAllMocks()
 })
 
@@ -54,6 +56,7 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
       ]}
     >
       <NeedsReview />
+      <EditDialogHost />
     </Provider>,
   )
   expect(screen.getByRole('region', { name: 'Needs review' })).toBeVisible()
@@ -126,6 +129,7 @@ test('each review category shows its own tasks and reasons when a task qualifies
       ]}
     >
       <NeedsReview />
+      <EditDialogHost />
     </Provider>,
   )
 
