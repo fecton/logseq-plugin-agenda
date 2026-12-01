@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next'
 
 import { getTaskMarkerOptions } from '@/Agenda3/helpers/taskStatus'
 import { isTaskMarker, type TaskMarker } from '@/types/taskStatus'
+import { cn } from '@/util/util'
 
-import TaskStatusBadge from './TaskStatusBadge'
+import TaskStatusBadge, { STATUS_STYLES } from './TaskStatusBadge'
 
 const TaskStatusMenu = forwardRef<
   HTMLButtonElement,
@@ -54,8 +55,11 @@ const TaskStatusMenu = forwardRef<
           else if (ref) ref.current = button
         }}
         type="button"
-        className="inline-flex h-6 items-center gap-0.5 rounded px-0.5 hover:bg-black/10 focus-visible:outline focus-visible:outline-2
-          dark:hover:bg-white/10"
+        className={cn(
+          `inline-flex h-6 items-center gap-1 rounded px-1.5 hover:brightness-95 focus-visible:outline focus-visible:outline-2
+          dark:hover:brightness-110`,
+          STATUS_STYLES[marker].color,
+        )}
         aria-label={`${t('Change status')}: ${t(marker)}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -65,7 +69,7 @@ const TaskStatusMenu = forwardRef<
         onMouseDown={(event) => event.stopPropagation()}
         onTouchStart={(event) => event.stopPropagation()}
       >
-        <TaskStatusBadge marker={marker} />
+        <TaskStatusBadge marker={marker} inheritColor className="px-0" />
         <ChevronDown size={12} aria-hidden="true" />
       </button>
     </Dropdown>

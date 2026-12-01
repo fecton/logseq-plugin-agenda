@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { TaskMarker } from '@/types/taskStatus'
 import { cn } from '@/util/util'
 
-const STATUS_STYLES = {
+export const STATUS_STYLES = {
   TODO: { icon: Circle, color: 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300' },
   DOING: { icon: PlayCircle, color: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
   LATER: { icon: CalendarDays, color: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300' },
@@ -17,10 +17,12 @@ const STATUS_STYLES = {
 export default function TaskStatusBadge({
   marker,
   compact = false,
+  inheritColor = false,
   className,
 }: {
   marker: TaskMarker
   compact?: boolean
+  inheritColor?: boolean
   className?: string
 }) {
   const { t } = useTranslation()
@@ -30,7 +32,7 @@ export default function TaskStatusBadge({
     <span
       className={cn(
         'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1 text-[10px] font-medium leading-4 no-underline',
-        color,
+        !inheritColor && color,
         className,
       )}
       role={compact ? 'img' : undefined}

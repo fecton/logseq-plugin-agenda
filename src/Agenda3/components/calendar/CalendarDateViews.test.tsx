@@ -137,6 +137,8 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   expect(boards.getByLabelText('Status: WAITING')).toBeVisible()
   expect(boards.queryByText('Canceled backlog task')).toBeNull()
   const trigger = boards.getByRole('button', { name: 'Change status: DOING' })
+  expect(trigger).toHaveClass('bg-blue-100', 'text-blue-800', 'dark:bg-blue-950', 'dark:text-blue-300')
+  expect(within(trigger).getByLabelText('Status: DOING').className).not.toMatch(/(?:bg|text)-blue-/)
   fireEvent.click(trigger)
   const menu = await screen.findByRole('menu')
   expect(
