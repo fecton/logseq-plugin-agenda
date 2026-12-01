@@ -195,6 +195,19 @@ test('daily totals include logs on days without cards and follow accounting task
   expect(screen.getByTestId('daily-totals')).toHaveTextContent('unset:0')
 })
 
+test('canceled cards do not count toward today’s completion progress', () => {
+  const day = dayjs()
+  const tasks = (['todo', 'done', 'canceled'] as const).map((status) => ({
+    ...backlogTask,
+    id: status,
+    status,
+    start: day,
+  }))
+  render(<Column day={day} tasks={tasks} />)
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  expect(screen.getAllByRole('article')).toHaveLength(3)
+})
+
 test('month cells show the first three priorities and open the complete sorted day in a popover', async () => {
   const tasks = ['low', 'medium', 'high', 'blocker', 'lowest'].map(
     (priority) =>

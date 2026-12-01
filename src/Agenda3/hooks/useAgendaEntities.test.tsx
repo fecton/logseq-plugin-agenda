@@ -65,7 +65,7 @@ function setup(settings: Settings = { isInitialized: true }, repeatingContent?: 
     result.current.updateEntity({
       type: 'task-status',
       id: task.id,
-      data: 'done',
+      data: 'DONE',
       completionSource: button,
       ...(repeatingContent && {
         nativeOccurrence: { start: dayjs('2026-11-27'), expectedContent: repeatingContent },
@@ -119,11 +119,24 @@ test('keeps failed saves, already-done tasks, reopening, and objective updates q
   block.content = 'DONE Task'
   await act(async () => {
     await complete()
-    await result.current.updateEntity({ type: 'task-status', id: 'task', data: 'todo', completionSource: button })
+    await result.current.updateEntity({ type: 'task-status', id: 'task', data: 'LATER', completionSource: button })
     await result.current.updateEntity({ type: 'objective-status', id: 'task', data: 'done' })
   })
 
   expect(prepareCompletionFeedback).toHaveBeenCalledTimes(2)
+  expect(celebrate).not.toHaveBeenCalled()
+})
+
+test('cancellation and reopening publish the saved marker without completion feedback', async () => {
+  const { result, button } = setup()
+  await act(async () => {
+    await result.current.updateEntity({ type: 'task-status', id: 'task', data: 'CANCELED', completionSource: button })
+  })
+  expect(result.current.entities[0]).toMatchObject({ status: 'canceled', rawBlock: { marker: 'CANCELED' } })
+  await act(async () => {
+    await result.current.updateEntity({ type: 'task-status', id: 'task', data: 'NOW', completionSource: button })
+  })
+  expect(result.current.entities[0]).toMatchObject({ status: 'todo', rawBlock: { marker: 'NOW' } })
   expect(celebrate).not.toHaveBeenCalled()
 })
 
@@ -163,7 +176,7 @@ test('a double-click advances the original block once and shows the open series 
   })
   expect(series.start?.format('YYYY-MM-DD')).toBe('2026-11-28')
   expect(history).toMatchObject({ status: 'done', recurringPast: true })
-  await expect(result.current.updateEntity({ type: 'task-status', id: history.id, data: 'todo' })).rejects.toThrow(
+  await expect(result.current.updateEntity({ type: 'task-status', id: history.id, data: 'TODO' })).rejects.toThrow(
     'already complete',
   )
   expect(celebrate).toHaveBeenCalledTimes(1)

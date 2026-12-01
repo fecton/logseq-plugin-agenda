@@ -9,6 +9,7 @@ import { cn } from '@/util/util'
 
 const CalendarOperation = ({ value, onChange }: { value: DateView; onChange: (view: DateView) => void }) => {
   const { t } = useTranslation()
+  const hideClosedLabel = t('Hide completed and canceled tasks')
 
   const CALENDAR_OPTIONS = DATE_VIEWS.map((view) => ({ value: view, label: t(DATE_VIEW_LABELS[view]) }))
 
@@ -54,8 +55,9 @@ const CalendarOperation = ({ value, onChange }: { value: DateView; onChange: (vi
               })}
             </div>
             <div className="px-4 py-2">
-              <span>{t('Hide Completed Tasks')}</span>
+              <span>{hideClosedLabel}</span>
               <Switch
+                aria-label={hideClosedLabel}
                 size="small"
                 className="ml-3"
                 checked={settings.viewOptions?.hideCompleted}

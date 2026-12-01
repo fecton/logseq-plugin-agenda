@@ -11,7 +11,8 @@ import type { ScheduleValidator } from '@/Agenda3/helpers/workingHours'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
 import type { AgendaObjective } from '@/types/objective'
-import type { AgendaTaskWithStart, AgendaTaskWithStartOrDeadline, CreateAgendaTask } from '@/types/task'
+import type { CreateAgendaTask } from '@/types/task'
+import type { TaskMarker } from '@/types/taskStatus'
 
 import type { CreateObjectiveForm } from '../components/modals/ObjectiveModal/CreateObjectiveModal'
 import type { EditObjectiveForm } from '../components/modals/ObjectiveModal/EditObjectiveModal'
@@ -28,6 +29,7 @@ import {
   updateBlockSessions,
 } from '../helpers/block'
 import { prepareCompletionFeedback } from '../helpers/completionFeedback'
+import { getTodoTag } from '../helpers/taskStatus'
 import { agendaEntitiesAtom, invalidateEntitiesAtom, refreshEntitiesAtom } from '../models/entities/entities'
 
 const useAgendaEntities = () => {
@@ -58,7 +60,7 @@ const useAgendaEntities = () => {
       | {
           type: 'task-status'
           id: string
-          data: AgendaTaskWithStart['status']
+          data: TaskMarker
           completionSource?: HTMLElement
           nativeOccurrence?: NativeOccurrence
         }
@@ -80,7 +82,7 @@ const useAgendaEntities = () => {
     ) & { validateSchedule?: ScheduleValidator; canWrite?: () => boolean; originalEntity?: AgendaEntity },
   ) => {
     const celebrate =
-      params.type === 'task-status' && params.data === 'done' && params.completionSource
+      params.type === 'task-status' && params.data === 'DONE' && params.completionSource
         ? prepareCompletionFeedback(params.completionSource)
         : undefined
 
@@ -111,13 +113,13 @@ const useAgendaEntities = () => {
           if (!task) throw new Error('Entity not found')
           const statusUpdate = await updateBlockTaskStatus(
             task,
-            data,
+            type === 'task-status' ? params.data : params.data === 'done' ? 'DONE' : getTodoTag(),
             type === 'task-status' ? params.nativeOccurrence : undefined,
             canWrite,
           )
-          rawBlock = statusUpdate?.block ?? null
-          previousMarker = statusUpdate?.previousMarker
-          completedOccurrence = statusUpdate?.completedOccurrence === true
+          rawBlock = statusUpdate.block
+          previousMarker = statusUpdate.previousMarker
+          completedOccurrence = statusUpdate.completedOccurrence === true
           break
         }
         case 'task-remove-date':

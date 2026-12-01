@@ -42,7 +42,8 @@ export default function EditObjectiveModal({
             data: { [field]: value },
             canWrite,
           })
-          if (updated.objective) saved.current = { ...updated, objective: updated.objective }
+          const { objective, status } = updated
+          if (objective && status !== 'canceled') saved.current = { ...updated, objective, status }
         },
         field === 'title' ? AUTOSAVE_DELAY : 0,
       )

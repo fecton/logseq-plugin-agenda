@@ -16,7 +16,7 @@ export type AgendaEntity = {
   id: string // uuid
   title: string
   showTitle: string
-  status: 'todo' | 'done'
+  status: 'todo' | 'done' | 'canceled'
   allDay: boolean
   start?: Dayjs // logseq scheduled
   sessions?: PlannedSession[]

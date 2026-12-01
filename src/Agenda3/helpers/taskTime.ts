@@ -30,7 +30,7 @@ export function getTaskTimeTotals(task: TaskTimeInput, day?: string): TaskTimeTo
 /** Use original entities, not day-shifted Kanban projections, for estimate allocation. */
 export function getDailyTimeTotals(tasks: readonly AgendaEntity[], day: string, hideCompleted = false) {
   const unique = [...new Map(tasks.map((task) => [task.id, task])).values()].filter(
-    (task) => !task.objective && !task.recurringPast && (!hideCompleted || task.status !== 'done'),
+    (task) => !task.objective && !task.recurringPast && (!hideCompleted || task.status === 'todo'),
   )
   let estimatedMinutes: number | undefined
   let actualMinutes: number | undefined = 0

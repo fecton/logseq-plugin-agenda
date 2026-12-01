@@ -10,8 +10,11 @@ import { appAtom } from '@/Agenda3/models/app'
 import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
+import { TASK_MARKERS } from '@/types/taskStatus'
 
+import Backlog from '../Backlog'
 import NeedsReview from '../NeedsReview'
+import TaskStatusBadge from '../TaskStatusBadge'
 import KanBan from '../kanban/KanBan'
 import taskCardStyles from '../kanban/taskCard/taskCard.module.less'
 import EditDialogHost from '../modals/EditDialogHost'
@@ -39,6 +42,124 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+test('all seven status badges use distinct colors and icon shapes with readable labels', () => {
+  render(
+    <>
+      {TASK_MARKERS.map((marker) => (
+        <TaskStatusBadge key={marker} marker={marker} />
+      ))}
+    </>,
+  )
+  const badges = TASK_MARKERS.map((marker) => screen.getByLabelText(`Status: ${marker}`))
+  expect(new Set(badges.map((badge) => badge.className)).size).toBe(TASK_MARKERS.length)
+  expect(new Set(badges.map((badge) => badge.querySelector('svg')?.innerHTML)).size).toBe(TASK_MARKERS.length)
+  expect(badges.map((badge) => badge.textContent)).toEqual([...TASK_MARKERS])
+})
+
+test('Kanban changes the saved status across dated views, and the visibility option hides canceled tasks', async () => {
+  const today = dayjs().hour(11).startOf('hour')
+  const content = `DOING Dated task\nSCHEDULED: <${today.format('YYYY-MM-DD ddd HH:mm')}>\nnotes:: keep`
+  const block = {
+    uuid: 'dated',
+    marker: 'DOING',
+    content,
+    scheduled: Number(today.format('YYYYMMDD')),
+    format: 'markdown',
+    page: { id: 1 },
+  }
+  vi.stubGlobal('logseqAppUserConfigs', { preferredWorkflow: 'now' })
+  vi.stubGlobal('logseq', {
+    App: { getCurrentGraphFavorites: async () => [] },
+    Editor: {
+      getBlock: async () => ({ ...block }),
+      getPage: async () => ({ uuid: 'page', originalName: 'Work' }),
+      updateBlock: async (_id: string, value: string) => {
+        block.content = value
+        block.marker = value.split(' ')[0]
+      },
+    },
+  })
+  const task = {
+    id: 'dated',
+    title: 'Dated task',
+    showTitle: 'Dated task',
+    status: 'todo',
+    rawBlock: { marker: 'DOING' } as AgendaEntity['rawBlock'],
+    project: { id: 'page', originalName: 'Work', bgColor: '#6495ed', isJournal: false },
+    start: today,
+    allDay: false,
+  } satisfies AgendaEntity
+  const unscheduled: AgendaEntity = {
+    ...task,
+    id: 'unscheduled',
+    start: undefined,
+    showTitle: 'Canceled backlog task',
+    status: 'canceled',
+    rawBlock: { ...task.rawBlock, marker: 'CANCELED' },
+  }
+  const pending: AgendaEntity = {
+    ...task,
+    id: 'pending',
+    start: undefined,
+    showTitle: 'Backlog task',
+    rawBlock: { ...task.rawBlock, marker: 'WAITING' },
+  }
+  const settings = { isInitialized: true, viewOptions: { dateRange: 'day' as const } }
+  function Visibility() {
+    const setSettings = useSetAtom(settingsAtom)
+    return (
+      <button
+        onClick={() => setSettings({ ...settings, viewOptions: { ...settings.viewOptions, hideCompleted: true } })}
+      >
+        Hide closed tasks
+      </button>
+    )
+  }
+  const { container } = render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, [task, unscheduled, pending]],
+        [settingsAtom, settings],
+      ]}
+    >
+      <Visibility />
+      <KanBan />
+      <Calendar />
+      <TimeBox />
+      <Backlog bindCalendar={false} />
+      <EditDialogHost />
+    </Provider>,
+  )
+  const boards = within(container)
+  expect(boards.getAllByLabelText('Status: DOING')).toHaveLength(3)
+  expect(boards.getByLabelText('Status: WAITING')).toBeVisible()
+  expect(boards.queryByText('Canceled backlog task')).toBeNull()
+  const trigger = boards.getByRole('button', { name: 'Change status: DOING' })
+  fireEvent.click(trigger)
+  const menu = await screen.findByRole('menu')
+  expect(
+    within(menu)
+      .getAllByRole('menuitemradio')
+      .map((item) => item.textContent),
+  ).toEqual(['LATER', 'NOW', 'TODO', 'DOING', 'WAITING', 'DONE', 'CANCELED'])
+  expect(within(menu).getByRole('menuitemradio', { name: 'DOING', checked: true })).toBeInTheDocument()
+  const firstOption = within(menu).getByRole('menuitemradio', { name: 'LATER' })
+  const cancel = within(menu).getByRole('menuitemradio', { name: 'CANCELED' })
+  // Ant Design uses element bounds to skip hidden menu items during keyboard navigation.
+  for (const item of within(menu).getAllByRole('menuitemradio')) {
+    vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 24))
+  }
+  await waitFor(() => expect(firstOption).toHaveFocus())
+  fireEvent.keyDown(firstOption, { key: 'End', keyCode: 35, which: 35 })
+  await waitFor(() => expect(cancel).toHaveFocus())
+  fireEvent.keyDown(cancel, { key: 'Enter', keyCode: 13, which: 13 })
+  await waitFor(() => expect(boards.getAllByLabelText('Status: CANCELED')).toHaveLength(3))
+  expect(block.content).toBe(content.replace('DOING', 'CANCELED'))
+  expect(modalOpened).not.toHaveBeenCalled()
+  fireEvent.click(boards.getByRole('button', { name: 'Hide closed tasks' }))
+  expect(boards.queryByLabelText('Status: CANCELED')).toBeNull()
 })
 
 test('a saved move onto a full day updates every view and turning the limit off clears overflow', async () => {

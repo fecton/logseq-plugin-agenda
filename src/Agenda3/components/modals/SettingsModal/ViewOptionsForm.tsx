@@ -36,7 +36,7 @@ const ViewOptionsForm = () => {
             checked={settings.viewOptions?.hideCompleted}
             onChange={(e) => onChange('viewOptions.hideCompleted', e.target.checked)}
           >
-            {t('Hide Completed Tasks')}
+            {t('Hide completed and canceled tasks')}
           </Checkbox>
         </div>
       </div>

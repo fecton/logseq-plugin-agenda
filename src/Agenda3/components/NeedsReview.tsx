@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import type { OverdueTask } from '@/Agenda3/helpers/needsReview'
+import { getTaskMarker } from '@/Agenda3/helpers/taskStatus'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
 import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { needsReviewAtom } from '@/Agenda3/models/entities/needsReview'
@@ -15,6 +16,7 @@ import type { AgendaEntity } from '@/types/entity'
 
 import TaskPriorityBadge from './TaskPriorityBadge'
 import TaskSizeBadge from './TaskSizeBadge'
+import TaskStatusBadge from './TaskStatusBadge'
 
 export function ReviewTask({
   task,
@@ -37,19 +39,18 @@ export function ReviewTask({
       : undefined
   const openInLogseq = () => navToLogseqBlock(task, currentGraph)
   const complete = async (event: React.MouseEvent<HTMLElement>) => {
+    if (!nativeOccurrence) return
     setSaving(true)
     try {
       await updateEntity({
         type: 'task-status',
         id: task.id,
-        data: 'done',
+        data: 'DONE',
         completionSource: event.currentTarget,
-        ...(nativeOccurrence && { nativeOccurrence }),
+        nativeOccurrence,
       })
     } catch (error) {
-      message.error(
-        t(nativeOccurrence && error instanceof Error ? error.message : 'Could not save task. Please try again.'),
-      )
+      message.error(t(error instanceof Error ? error.message : 'Could not save task. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -58,6 +59,7 @@ export function ReviewTask({
   return (
     <article className="rounded border border-gray-200 bg-white p-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
       <div className="break-words font-medium">{task.showTitle || task.title}</div>
+      <TaskStatusBadge marker={getTaskMarker(task)} className="mr-1 mt-1" />
       <TaskSizeBadge size={task.size} className="mt-1 text-gray-500 dark:text-gray-300" />
       <TaskPriorityBadge priority={task.priority} className="ml-1 mt-1" />
       <div className="mt-1 break-words text-xs text-gray-500">{task.project.originalName}</div>
@@ -100,9 +102,9 @@ export function ReviewTask({
             {t(task.start ? 'Reschedule' : 'Schedule')}
           </Button>
         ) : null}
-        {!recurring || nativeOccurrence ? (
+        {nativeOccurrence ? (
           <Button size="small" onClick={complete} loading={saving}>
-            {t(nativeOccurrence ? 'Complete occurrence' : 'Mark done')}
+            {t('Complete occurrence')}
           </Button>
         ) : null}
         <Button size="small" type="link" className="!px-0" onClick={openInLogseq}>

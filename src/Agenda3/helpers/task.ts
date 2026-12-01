@@ -9,6 +9,7 @@ import { DEFAULT_ESTIMATED_TIME, getRecentDaysRange } from '@/constants/agenda'
 import type { AgendaEntity, AgendaEntityDeadline, AgendaEntityPage } from '@/types/entity'
 import type { RRule } from '@/types/fullcalendar'
 import type { AgendaTaskWithStart, AgendaTaskWithStartOrDeadline } from '@/types/task'
+import { TASK_MARKERS, type TaskMarker } from '@/types/taskStatus'
 import { fillBlockReference } from '@/util/schedule'
 import { genDays } from '@/util/util'
 
@@ -35,7 +36,7 @@ const FREQ_MAP = {
 } as const
 
 export type BlockFromQuery = BlockEntity & {
-  marker: 'TODO' | 'DOING' | 'NOW' | 'LATER' | 'WAITING' | 'DONE' | 'CANCELED'
+  marker: TaskMarker
   deadline?: number
   page: AgendaEntityPage
   repeated?: boolean
@@ -45,6 +46,9 @@ export type BlockFromQueryWithFilters = BlockFromQuery & {
 }
 export const getAgendaEntities = async (settings: Settings, options: { scheduledIncompleteOnly?: boolean } = {}) => {
   const favoritePages = (await logseq.App.getCurrentGraphFavorites()) || []
+  const markers = options.scheduledIncompleteOnly
+    ? TASK_MARKERS.filter((marker) => marker !== 'DONE' && marker !== 'CANCELED')
+    : TASK_MARKERS
   let blocks = (await logseq.DB.datascriptQuery(`
   [:find (pull
     ?block
@@ -77,8 +81,8 @@ export const getAgendaEntities = async (settings: Settings, options: { scheduled
         [:db/id :block/uuid :block/name :block/original-name :block/journal-day :block/journal? :block/properties]}])
     :where
     [?block :block/marker ?marker]
-    ${options.scheduledIncompleteOnly ? '[?block :block/scheduled] [(not= ?marker "DONE")]' : ''}
-    [(contains? #{"TODO" "DOING" "NOW" "LATER" "WAITING" "DONE"} ?marker)]]
+    ${options.scheduledIncompleteOnly ? '[?block :block/scheduled]' : ''}
+    [(contains? #{${markers.map((marker) => `"${marker}"`).join(' ')}} ?marker)]]
   `)) as BlockFromQueryWithFilters[]
   if (!blocks || blocks?.length === 0) return []
   blocks = blocks.flat()
@@ -123,6 +127,7 @@ export const getAgendaEntities = async (settings: Settings, options: { scheduled
     }
 
     const task = await transformBlockToAgendaEntity(_block as unknown as BlockFromQuery, settings, favoritePages)
+    if (task.objective && task.status === 'canceled') return []
     return [task, ...projectCompletionHistory(task)]
   })
 
@@ -207,8 +212,7 @@ export const transformBlockToAgendaEntity = async (
     }
   }
 
-  // status
-  const status = marker === 'DONE' ? 'done' : 'todo'
+  const status = marker === 'DONE' ? 'done' : marker === 'CANCELED' ? 'canceled' : 'todo'
 
   const agendaDrawer = parseAgendaDrawer(block.content)
   // estimatedTime
@@ -380,7 +384,7 @@ export const transformTasksToKanbanTasks = (
             start: day,
             // filtered: true,
             // 过去且不是结束日期的任务默认为已完成
-            status: (isPast && !isEndDay) || task.status === 'done' ? 'done' : 'todo',
+            status: task.status === 'todo' && isPast && !isEndDay ? 'done' : task.status,
           } as KanBanItem
         })
       }

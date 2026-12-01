@@ -89,7 +89,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
   const range = { start: visibleStart, end: visibleStart.add(1, 'day') }
   const calendarEvents = recentTasks
     // TODO: 补充 deadline 任务的处理后移除次过滤器
-    .filter((task) => !settings.viewOptions?.hideCompleted || task.status !== 'done')
+    .filter((task) => !settings.viewOptions?.hideCompleted || task.status === 'todo')
     .map((task) =>
       transformAgendaTaskToCalendarEvent(task, {
         showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,

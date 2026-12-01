@@ -47,9 +47,10 @@ describe('scheduled task end notifications', () => {
     expect(getDueTaskEndNotifications(tasks, expectedEnd - 1, expectedEnd)).toEqual([
       { id: 'task-1', title: 'A task', end: expectedEnd },
     ])
-    expect(query.mock.calls[0][0]).toContain('[?block :block/scheduled] [(not= ?marker "DONE")]')
+    expect(query.mock.calls[0][0]).toContain('[?block :block/scheduled]')
+    expect(query.mock.calls[0][0]).not.toMatch(/"(?:DONE|CANCELED)"/)
     await getAgendaEntities({ isInitialized: true })
-    expect(query.mock.calls[1][0]).not.toContain('[(not= ?marker "DONE")]')
+    expect(query.mock.calls[1][0]).toContain('"DONE" "CANCELED"')
   })
   test('fires at the end boundary, once, using the calendar duration', () => {
     expect(getDueTaskEndNotifications([task], end - 10_000, end - 1)).toEqual([])
@@ -64,9 +65,10 @@ describe('scheduled task end notifications', () => {
     expect(getDueTaskEndNotifications([{ ...task, estimatedTime: 45 }], newEnd - 1, newEnd)).toHaveLength(1)
   })
 
-  test('ignores completed, all-day, unscheduled, historical and invalid tasks', () => {
+  test('ignores closed, all-day, unscheduled, historical and invalid tasks', () => {
     const excluded = [
       { ...task, status: 'done' },
+      { ...task, status: 'canceled' },
       { ...task, allDay: true },
       { ...task, start: undefined },
       { ...task, recurringPast: true },

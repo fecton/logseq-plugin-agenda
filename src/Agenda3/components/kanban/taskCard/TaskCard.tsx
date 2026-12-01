@@ -1,7 +1,9 @@
 import { Dropdown, message } from 'antd'
 import { useAtomValue, useSetAtom } from 'jotai'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BsArchive } from 'react-icons/bs'
+import { IoIosCheckmarkCircleOutline } from 'react-icons/io'
 import { RiDeleteBin4Line } from 'react-icons/ri'
 import { VscDebugConsole } from 'react-icons/vsc'
 
@@ -9,15 +11,18 @@ import { minutesToHHmm } from '@/Agenda3/helpers/fullCalendar'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import { nextSessionDuration } from '@/Agenda3/helpers/taskSessions'
+import { getTaskMarker } from '@/Agenda3/helpers/taskStatus'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
 import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
-import type { AgendaEntity } from '@/types/entity'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
+import type { TaskMarker } from '@/types/taskStatus'
 import { cn } from '@/util/util'
 
 import Group from '../../Group'
+import TaskStatusBadge from '../../TaskStatusBadge'
+import TaskStatusMenu from '../../TaskStatusMenu'
 import Toolbar from './Toolbar'
 import styles from './taskCard.module.less'
 
@@ -37,33 +42,57 @@ const TaskCard = ({
 
   const openEditDialog = useSetAtom(openEditDialogAtom)
 
-  const canMove = !isLogseqRepeating(task) && !task.recurringPast && !task.recurrence && !task.recurrenceError
+  const marker = getTaskMarker(task)
+  const isLogseqRepeat = isLogseqRepeating(task)
+  const canMove = !isLogseqRepeat && !task.recurringPast && !task.recurrence && !task.recurrenceError
   const isMultipleDays = task.allDay && task.end
   const noStart = !task.start
   const estimatedTime = nextSessionDuration(task)
   const nativeOccurrence = getNativeOccurrence(task, task.start)
-  const readOnlyOccurrence = task.recurringPast || (isLogseqRepeating(task) && !nativeOccurrence)
+  const readOnlyOccurrence = task.recurringPast || (isLogseqRepeat && !nativeOccurrence)
+  const [savingStatus, setSavingStatus] = useState(false)
 
   const { updateEntity, deleteEntity } = useAgendaEntities()
 
-  const onClickTaskMark = async (
-    event: React.MouseEvent<HTMLButtonElement>,
-    task: AgendaEntity,
-    status: AgendaEntity['status'],
-  ) => {
-    event.stopPropagation()
+  const changeStatus = async (status: TaskMarker, source: HTMLButtonElement) => {
+    setSavingStatus(true)
     try {
       await updateEntity({
         type: 'task-status',
         id: task.id,
         data: status,
-        completionSource: event.currentTarget,
+        completionSource: source,
         ...(nativeOccurrence && { nativeOccurrence }),
       })
     } catch (error) {
-      message.error(error instanceof Error ? error.message : 'Could not update task. Please try again.')
+      message.error(t(error instanceof Error ? error.message : 'Could not update task. Please try again.'))
+    } finally {
+      setSavingStatus(false)
     }
   }
+  const statusControl =
+    isLogseqRepeat || readOnlyOccurrence ? (
+      <>
+        <TaskStatusBadge marker={marker} />
+        {nativeOccurrence && (
+          <button
+            type="button"
+            aria-label={t('Complete occurrence')}
+            title={t('Complete occurrence')}
+            className={cn('text-xl', overDailyLimit ? 'text-red-100' : 'text-gray-500 dark:text-gray-300')}
+            disabled={savingStatus}
+            onClick={(event) => {
+              event.stopPropagation()
+              void changeStatus('DONE', event.currentTarget)
+            }}
+          >
+            <IoIosCheckmarkCircleOutline />
+          </button>
+        )}
+      </>
+    ) : (
+      <TaskStatusMenu marker={marker} disabled={savingStatus} onChange={changeStatus} />
+    )
   const onDeleteTask = async (taskId: string) => {
     deleteEntity(taskId)
   }
@@ -113,7 +142,7 @@ const TaskCard = ({
                   icon: <VscDebugConsole className="!text-base" />,
                 }
               : null,
-            !canMove || task.project.isJournal
+            !canMove || marker === 'CANCELED' || task.project.isJournal
               ? null
               : {
                   key: 'backlog',
@@ -154,8 +183,7 @@ const TaskCard = ({
           <Toolbar
             task={task}
             groupType={groupType}
-            onClickMark={readOnlyOccurrence ? undefined : onClickTaskMark}
-            completeOccurrence={Boolean(nativeOccurrence)}
+            statusControl={statusControl}
             compact={compact}
             overDailyLimit={overDailyLimit}
           />
@@ -163,7 +191,7 @@ const TaskCard = ({
           {/* ========= Title ========= */}
           <div
             className={cn('my-0.5 select-none break-words text-gray-600 dark:text-gray-100', {
-              'line-through': task.status === 'done',
+              'line-through': marker === 'DONE' || marker === 'CANCELED',
               'line-clamp-2': compact,
               'text-white dark:text-white': overDailyLimit,
             })}

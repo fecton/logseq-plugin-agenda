@@ -1,5 +1,4 @@
 import type { BlockEntity } from '@logseq/libs/dist/LSPlugin'
-import { message } from 'antd'
 import { format } from 'date-fns'
 import dayjs, { type Dayjs } from 'dayjs'
 
@@ -17,6 +16,7 @@ import type { AgendaObjective, AgendaEntityObjective } from '@/types/objective'
 import type { AgendaTaskWithStartOrDeadline, CreateAgendaTask } from '@/types/task'
 import { parseTaskPriority, type TaskPriority } from '@/types/taskPriority'
 import { parseTaskSize, type TaskSize } from '@/types/taskSize'
+import { isTaskMarker, type TaskMarker } from '@/types/taskStatus'
 import { updateBlock } from '@/util/logseq'
 
 import { secondsToHHmmss } from './fullCalendar'
@@ -39,6 +39,7 @@ import {
   type PlannedSession,
   type SessionOperation,
 } from './taskSessions'
+import { getTodoTag } from './taskStatus'
 import { getTaskSchedule, type ScheduleValidator } from './workingHours'
 
 /**
@@ -176,8 +177,9 @@ export const deleteBlockDateInfo = async (uuid: string, day?: string) => {
   if (drawer?.recurrenceError) throw new Error(drawer.recurrenceError)
   if (drawer?.recurrence) throw new Error('Use the task editor to change the recurring schedule.')
 
+  if (originalBlock.marker === 'CANCELED' || (day && originalBlock.marker === 'DONE'))
+    throw new Error('Only open tasks can be moved to Backlog.')
   if (day) {
-    if (originalBlock.marker === 'DONE') throw new Error('Only open tasks can be moved to Backlog.')
     const sessions = drawer?.sessions
     if (sessions !== undefined) {
       const remaining = sessions.filter((session) => session.start.format('YYYY-MM-DD') !== day)
@@ -487,16 +489,16 @@ export const updateTaskBlock = async (
 }
 
 /**
- * toggle task status
+ * Update the marker or complete the current native occurrence.
  */
 export const updateBlockTaskStatus = async (
   taskInfo: AgendaEntity,
-  status: AgendaEntity['status'],
+  marker: TaskMarker,
   occurrence?: NativeOccurrence,
   canWrite?: () => boolean,
 ) => {
   if (taskInfo.recurringPast) throw new Error('This occurrence is already complete.')
-  const todoTag = status === 'done' ? 'DONE' : getTodoTag()
+  if (!isTaskMarker(marker)) throw new Error('Invalid task status.')
   const block = await logseq.Editor.getBlock(taskInfo.id)
   if (!block) throw new Error('Block not found')
   if (
@@ -507,7 +509,7 @@ export const updateBlockTaskStatus = async (
     readLogseqTimestamp(block.content, 'SCHEDULED')?.repeater ||
     readLogseqTimestamp(block.content, 'DEADLINE')?.repeater
   ) {
-    if (!occurrence || status !== 'done') throw new Error('Only the current Logseq occurrence can be completed.')
+    if (!occurrence || marker !== 'DONE') throw new Error('Only the current Logseq occurrence can be completed.')
     if ((await logseq.Editor.checkEditing()) === block.uuid) {
       throw new Error('Finish editing this block in Logseq before completing it.')
     }
@@ -521,17 +523,17 @@ export const updateBlockTaskStatus = async (
       throw new Error('Could not verify the completion in Logseq.')
     return { block: saved, previousMarker: latest.marker, completedOccurrence: true }
   }
-  const rawTodoTag = block.marker
-  if (!rawTodoTag) {
-    message.error('This is not a todo block')
-    return null
-  }
-  if (rawTodoTag === todoTag) return { block, previousMarker: rawTodoTag }
-  const reg = new RegExp(`^${rawTodoTag}`)
-  const newContent = block.content.replace(reg, todoTag)
+  const previousMarker = block.marker
+  if (!isTaskMarker(previousMarker)) throw new Error('This block has no supported task status.')
+  if (previousMarker === marker) return { block, previousMarker }
+  const heading = new RegExp(`^([\\t ]*(?:(?:#+|\\*+)[\\t ]+)?)${previousMarker}(?=\\s|$)`)
+  if (!heading.test(block.content)) throw new Error('Could not find the task status in the Logseq block.')
+  const newContent = block.content.replace(heading, (_match, prefix: string) => prefix + marker)
   if (canWrite?.() === false) throw new Error('The active graph changed.')
   await logseq.Editor.updateBlock(block.uuid, newContent)
-  return { block: await logseq.Editor.getBlock(block.uuid), previousMarker: rawTodoTag }
+  const saved = await logseq.Editor.getBlock(block.uuid)
+  if (saved?.marker !== marker) throw new Error('Could not verify the task status in Logseq.')
+  return { block: saved, previousMarker }
 }
 
 /**
@@ -792,9 +794,9 @@ function replaceTitlePreservingMarker(content: string, title: string) {
   return content.replace(/^[^\r\n]*/, () => `${marker} ${title}`)
 }
 
-export function updateBlockTaskTitle(blockContent: string, title: string, status: 'done' | 'todo') {
+export function updateBlockTaskTitle(blockContent: string, title: string, status: AgendaEntity['status']) {
   const marker = /^(TODO|DOING|NOW|LATER|WAITING)\b/.exec(blockContent)?.[1]
-  const todoTag = status === 'done' ? 'DONE' : marker ?? getTodoTag()
+  const todoTag = status === 'done' ? 'DONE' : status === 'canceled' ? 'CANCELED' : marker ?? getTodoTag()
   return blockContent
     .split('\n')
     .map((line, index) => {
@@ -889,9 +891,4 @@ export const updateObjectiveBlock = async (
   if (content === block.content) return block
   await updateBlock(id, content, undefined, canWrite)
   return logseq.Editor.getBlock(id)
-}
-
-/** get todo tag */
-export function getTodoTag() {
-  return window.logseqAppUserConfigs?.preferredWorkflow === 'now' ? 'LATER' : 'TODO'
 }

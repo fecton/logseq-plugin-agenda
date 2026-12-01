@@ -3,13 +3,15 @@ import dayjs from 'dayjs'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CgSandClock } from 'react-icons/cg'
-import { IoIosCheckmarkCircle } from 'react-icons/io'
 
+import { getTaskMarker } from '@/Agenda3/helpers/taskStatus'
 import { getDaysBetween } from '@/Agenda3/helpers/util'
+import type { AgendaEntity } from '@/types/entity'
 import { cn } from '@/util/util'
 
 import TaskPriorityBadge from '../TaskPriorityBadge'
 import TaskSizeBadge from '../TaskSizeBadge'
+import TaskStatusBadge from '../TaskStatusBadge'
 
 const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContentArg; overDailyLimit?: boolean }) => {
   const { t } = useTranslation()
@@ -20,13 +22,14 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
   const overflowLabel = overDailyLimit ? t('Daily task limit exceeded') : undefined
   const isShowTimeText = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') > 50
   const isSmallHeight = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') <= 20
-  const isDone = taskData?.status === 'done'
+  const marker = taskData.status ? getTaskMarker(taskData as AgendaEntity) : undefined
+  const isClosed = marker === 'DONE' || marker === 'CANCELED'
   // 是否有截止时间
   const isHasDeadline = taskData?.deadline
   // 距离截止时间还剩多少天, 正数正常显示，负数显示为0
   const daysToDeadline = getDaysBetween(dayjs(), dayjs(taskData?.deadline?.value))
   // 是否显示距离截止时间剩余天数
-  const isShowDeadline = isHasDeadline && !isDone
+  const isShowDeadline = isHasDeadline && !isClosed
   let element: React.ReactNode | null = null
   switch (info.view.type) {
     case 'dayGridMonth':
@@ -34,8 +37,7 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
       element = (
         <div
           className={cn('relative flex w-full cursor-pointer items-center gap-1 px-0.5', {
-            'line-through opacity-60': isDone,
-            'font-semibold': !isDone,
+            'font-semibold': !isClosed,
           })}
           title={overflowLabel ? `${showTitle} · ${overflowLabel}` : showTitle}
         >
@@ -45,13 +47,11 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
               style={{ backgroundColor: overDailyLimit ? 'currentColor' : info.event.backgroundColor }}
             />
           )}
-          <span className="flex-1 truncate">{showTitle}</span>
+          {marker && <TaskStatusBadge marker={marker} compact />}
+          <span className={cn('flex-1 truncate', isClosed && 'line-through opacity-60')}>{showTitle}</span>
           {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
           <TaskPriorityBadge priority={taskData?.priority} compact />
           <TaskSizeBadge size={taskData?.size} />
-          {isDone ? (
-            <IoIosCheckmarkCircle className={cn('shrink-0', info.event.allDay ? 'text-white' : 'text-green-500')} />
-          ) : null}
           {isShowDeadline ? (
             <DeadlineNumber
               daysToDeadline={daysToDeadline}
@@ -68,23 +68,22 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
     case 'timeGridWorkWeek':
       element = (
         <div
-          className={cn('relative h-full cursor-pointer', { 'opacity-70': isDone, 'pr-6': isShowDeadline })}
+          className={cn('relative h-full cursor-pointer', { 'pr-6': isShowDeadline })}
           title={overflowLabel ? `${showTitle} · ${overflowLabel}` : undefined}
         >
           <div
-            className={cn('truncate', {
-              'line-through': isDone,
-              'font-semibold': !isDone,
+            className={cn('flex items-center gap-1', {
+              'font-semibold': !isClosed,
               'text-[10px]': isSmallHeight,
             })}
           >
-            <TaskSizeBadge size={taskData?.size} className="mr-1 align-middle" />
-            <TaskPriorityBadge priority={taskData?.priority} compact className="mr-1 align-middle" />
-            {showTitle}
+            {marker && <TaskStatusBadge marker={marker} compact />}
+            <span className={cn('min-w-0 flex-1 truncate', isClosed && 'line-through opacity-70')}>{showTitle}</span>
+            <TaskSizeBadge size={taskData?.size} />
+            <TaskPriorityBadge priority={taskData?.priority} compact />
             {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
           </div>
           {isShowTimeText ? <div className="text-xs text-gray-200">{info.timeText}</div> : null}
-          {isDone ? <IoIosCheckmarkCircle className="absolute right-0 top-0.5" /> : null}
           {isShowDeadline ? (
             <DeadlineNumber daysToDeadline={daysToDeadline} className="absolute right-0 top-0.5" />
           ) : null}

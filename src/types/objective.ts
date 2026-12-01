@@ -8,6 +8,7 @@ export type AgendaEntityObjective = {
 
 export type AgendaObjective = AgendaEntity & {
   objective: AgendaEntityObjective
+  status: 'todo' | 'done'
 }
 export type AgendaObjectiveWithTasks = AgendaObjective & {
   tasks: AgendaEntity[]

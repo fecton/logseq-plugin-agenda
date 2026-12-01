@@ -29,6 +29,7 @@ export default function Column({ day, tasks, accountingTasks = tasks, compact = 
   }, [overflowOpen])
   const isToday = day.isSame(dayjs(), 'day')
   const doneCount = tasks.filter((task) => task.status === 'done').length
+  const progressCount = tasks.filter((task) => task.status !== 'canceled').length
   const totals = getDailyTimeTotals(accountingTasks, day.format('YYYY-MM-DD'))
   return (
     <section
@@ -61,7 +62,7 @@ export default function Column({ day, tasks, accountingTasks = tasks, compact = 
               status="success"
               className="!m-0"
               showInfo={false}
-              percent={tasks.length ? (doneCount / tasks.length) * 100 : 0}
+              percent={progressCount ? (doneCount / progressCount) * 100 : 0}
             />
           ) : (
             <div className="h-[24px]" />
@@ -69,7 +70,7 @@ export default function Column({ day, tasks, accountingTasks = tasks, compact = 
         </>
       )}
       <AddTaskCard
-        isGray={doneCount === tasks.length}
+        isGray={doneCount === progressCount}
         day={day}
         actualTime={totals.actualMinutes}
         estimatedTime={totals.estimatedMinutes}

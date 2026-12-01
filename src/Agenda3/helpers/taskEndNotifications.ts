@@ -19,7 +19,7 @@ export const getDueTaskEndNotifications = (
   const due: TaskEndNotification[] = []
   for (const task of entities) {
     if (task.sessionsError || task.recurrenceError) continue
-    if (!task.start || task.allDay || task.status === 'done' || task.objective || task.recurringPast) continue
+    if (!task.start || task.allDay || task.status !== 'todo' || task.objective || task.recurringPast) continue
     const baseSessions = getTaskSessions(task)
     const sessions = task.recurrence
       ? getSessionOccurrences(baseSessions, task.recurrence, { start: dayjs(since), end: dayjs(now + 1) })

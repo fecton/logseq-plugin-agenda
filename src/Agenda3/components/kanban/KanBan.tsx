@@ -25,11 +25,11 @@ export default function KanBan() {
         showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,
         range: { start: range.visibleStart, end: range.visibleEnd },
         today: dayjs(today),
-      }).filter((task) => !hideCompleted || task.status !== 'done'),
+      }).filter((task) => !hideCompleted || task.status === 'todo'),
     [sourceTasks, range, settings.viewOptions, hideCompleted, today],
   )
   const tasksInDay = separateTasksInDay(tasks)
-  const accountingTasks = allTasks.filter((task) => !hideCompleted || task.status !== 'done')
+  const accountingTasks = allTasks.filter((task) => !hideCompleted || task.status === 'todo')
   const month = range.view === 'month'
   const visibleStart = range.visibleStart.valueOf()
   useEffect(() => {

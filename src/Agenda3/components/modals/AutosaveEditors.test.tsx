@@ -11,6 +11,7 @@ import '@/register/dayjs'
 import type { AgendaEntity } from '@/types/entity'
 import type { AgendaObjective, AgendaObjectiveWithTasks } from '@/types/objective'
 import type { AgendaTaskWithStart } from '@/types/task'
+import { getOS } from '@/util/util'
 
 import { ReviewTask } from '../NeedsReview'
 import ObjectiveCard from '../kanban/taskCard/ObjectiveCard'
@@ -40,6 +41,7 @@ function mockBlock(task: AgendaEntity, content: string, marker = 'TODO') {
   }
   const updateBlock = vi.fn(async (_id: string, updated: string) => {
     block.content = updated
+    block.marker = updated.split(' ')[0]
   })
   vi.stubGlobal('logseq', {
     App: { getCurrentGraphFavorites: async () => [] },
@@ -101,6 +103,7 @@ test('objective title autosaves while keeping the current Logseq workflow marker
   const objective = {
     ...task,
     id: 'goal',
+    status: 'todo',
     title: 'Goal',
     showTitle: 'Goal',
     start: undefined,
@@ -126,6 +129,48 @@ test('objective title autosaves while keeping the current Logseq workflow marker
   expect(block.content).toBe('DOING Changed goal\n' + drawer + '\nKeep the notes.')
   fireEvent.click(screen.getByText('Changed goal'))
   expect(screen.getByPlaceholderText('Objective Title')).toHaveValue('Changed goal')
+})
+
+test('the status shortcut opens the menu and status autosaves without closing or losing a pending title', async () => {
+  const content = 'TODO Before\nSCHEDULED: <2026-11-24 Tue>\nnotes:: keep'
+  const { updateBlock, block } = mockBlock(task, content)
+  function Card() {
+    const [current] = useAtomValue(agendaEntitiesAtom) as AgendaTaskWithStart[]
+    return <TaskCard task={current} />
+  }
+  render(
+    <Provider initialValues={[[agendaEntitiesAtom, [task]]]}>
+      <Card />
+      <EditDialogHost />
+    </Provider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Before' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const title = dialog.getByPlaceholderText('Title')
+  fireEvent.change(title, { target: { value: 'Debounced title' } })
+  updateBlock.mockRejectedValueOnce(new Error('offline'))
+  fireEvent.keyDown(title, { code: 'Enter', key: 'Enter', [getOS() === 'mac' ? 'metaKey' : 'ctrlKey']: true })
+  const menu = within(await screen.findByRole('menu'))
+  expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+    'TODO',
+    'DOING',
+    'LATER',
+    'NOW',
+    'WAITING',
+    'DONE',
+    'CANCELED',
+  ])
+  const choice = menu.getByRole('menuitemradio', { name: 'WAITING' })
+  fireEvent.click(choice)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('offline')
+  expect(dialog.getByRole('button', { name: 'Change status: TODO' })).toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('button', { name: 'Retry save' }))
+  expect(await dialog.findByRole('button', { name: 'Change status: WAITING' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Change status: WAITING' })).toHaveLength(2)
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(block.content).toBe(content.replace('TODO Before', 'WAITING Debounced title'))
 })
 
 test('filter closes with independent edits saved and an invalid query restored on reopen', async () => {

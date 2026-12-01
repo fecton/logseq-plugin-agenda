@@ -7,13 +7,14 @@ import { useTranslation } from 'react-i18next'
 import { BsCalendar4Event, BsCalendar4Range, BsCalendarCheck, BsClock, BsClockHistory } from 'react-icons/bs'
 import { CgSandClock } from 'react-icons/cg'
 import { IoIosCheckmarkCircleOutline, IoMdCloseCircle } from 'react-icons/io'
-import { RiCheckboxBlankCircleLine, RiDeleteBin4Line } from 'react-icons/ri'
+import { RiDeleteBin4Line } from 'react-icons/ri'
 
 import { parseDurationString } from '@/Agenda3/helpers/block'
 import { minutesToHHmm } from '@/Agenda3/helpers/fullCalendar'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { getNativeOccurrence, isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import { getTaskSessions } from '@/Agenda3/helpers/taskSessions'
+import { getTaskMarker } from '@/Agenda3/helpers/taskStatus'
 import { track } from '@/Agenda3/helpers/umami'
 import { getDaysBetween } from '@/Agenda3/helpers/util'
 import type { ScheduleValidator } from '@/Agenda3/helpers/workingHours'
@@ -29,6 +30,8 @@ import type { AgendaEntity } from '@/types/entity'
 import type { TimeLog } from '@/types/task'
 import { getOS } from '@/util/util'
 
+import TaskStatusBadge from '../../TaskStatusBadge'
+import TaskStatusMenu from '../../TaskStatusMenu'
 import PageSelect from '../../forms/PageSelect'
 import TaskPrioritySelect from '../../forms/TaskPrioritySelect'
 import TaskSizeSelect from '../../forms/TaskSizeSelect'
@@ -82,6 +85,7 @@ const TaskModal = ({
   const [mode, setMode] = useState<'Normal' | 'Advanced'>('Normal')
   const titleInputRef = React.useRef<MentionsRef>(null)
   const completeButtonRef = React.useRef<HTMLElement>(null)
+  const statusButtonRef = React.useRef<HTMLButtonElement>(null)
   const sizeSelectId = React.useId()
   const prioritySelectId = React.useId()
   const [titleTagSearchText, setTitleTagSearchText] = useState('')
@@ -116,7 +120,7 @@ const TaskModal = ({
         )
       : undefined
   const occurrenceReadOnly = editDisabled && !nativeOccurrence
-  const taskStatus = info.type === 'edit' ? (editHookResult.getSaved() ?? info.initialTaskData).status : undefined
+  const taskMarker = info.type === 'edit' ? getTaskMarker(editHookResult.getSaved() ?? info.initialTaskData) : undefined
   const sessionError = info.type === 'edit' ? info.initialTaskData.sessionsError : undefined
   const recurrenceError = info.type === 'edit' ? info.initialTaskData.recurrenceError : undefined
   const sessionDuration = formData.estimatedTime ? parseDurationString(formData.estimatedTime) : undefined
@@ -200,26 +204,24 @@ const TaskModal = ({
     refreshPages()
     messageApi.success('Page created')
   }
-  const onSwitchTaskStatus = async (status: AgendaEntity['status'], completionSource?: HTMLElement) => {
-    if (info.type !== 'edit' || occurrenceReadOnly || saving) return
+  const completeOccurrence = async (completionSource?: HTMLElement) => {
+    if (info.type !== 'edit' || !nativeOccurrence || saving) return
     setSaving(true)
     try {
       if ((autosave.saving && !(await autosave.flush())) || autosave.failed || canWrite?.() === false) return
       await updateEntity({
         type: 'task-status',
         id: info.initialTaskData.id,
-        data: status,
+        data: 'DONE',
         completionSource,
         originalEntity: editHookResult.getSaved() ?? info.initialTaskData,
         canWrite,
-        ...(nativeOccurrence && { nativeOccurrence }),
+        nativeOccurrence,
       })
       onOk?.()
       setInternalOpen(false)
     } catch (error) {
-      messageApi.error(
-        t(nativeOccurrence && error instanceof Error ? error.message : 'Could not save task. Please try again.'),
-      )
+      messageApi.error(t(error instanceof Error ? error.message : 'Could not save task. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -240,13 +242,13 @@ const TaskModal = ({
         event.preventDefault()
         void handleOk()
         event.stopPropagation()
-      } else if (event.code === 'Enter' && mainModifierKey) {
-        // toggle TODO status on pressing ctrl+Enter (or cmd+Enter on Mac)
-        if (info.type === 'edit' && taskStatus === 'done') {
-          onSwitchTaskStatus('todo')
-        }
-        if (info.type === 'edit' && taskStatus === 'todo') {
-          onSwitchTaskStatus('done', completeButtonRef.current ?? undefined)
+      } else if (event.code === 'Enter' && mainModifierKey && !event.repeat && info.type === 'edit') {
+        event.preventDefault()
+        if (nativeOccurrence) void completeOccurrence(completeButtonRef.current ?? undefined)
+        const statusButton = statusButtonRef.current
+        if (statusButton && statusButton.getAttribute('aria-expanded') === 'false') {
+          statusButton.focus()
+          statusButton.click()
         }
         event.stopPropagation()
       }
@@ -281,25 +283,21 @@ const TaskModal = ({
         footer={
           <div className="flex items-center justify-between">
             <div>
-              {info.type === 'edit' && taskStatus === 'todo' && !occurrenceReadOnly ? (
+              {taskMarker &&
+                (editDisabled ? (
+                  <TaskStatusBadge marker={taskMarker} className="mr-1" />
+                ) : (
+                  <TaskStatusMenu ref={statusButtonRef} marker={taskMarker} onChange={editHookResult.saveStatus} />
+                ))}
+              {nativeOccurrence ? (
                 <Button
                   ref={completeButtonRef}
                   className="inline-flex items-center px-2"
                   icon={<IoIosCheckmarkCircleOutline className="text-base" />}
                   disabled={saving}
-                  onClick={(event) => onSwitchTaskStatus('done', event.currentTarget)}
+                  onClick={(event) => void completeOccurrence(event.currentTarget)}
                 >
-                  {t(nativeOccurrence ? 'Complete occurrence' : 'Complete')}
-                </Button>
-              ) : null}
-              {info.type === 'edit' && taskStatus === 'done' && !occurrenceReadOnly ? (
-                <Button
-                  className="inline-flex items-center px-2"
-                  disabled={saving}
-                  icon={<RiCheckboxBlankCircleLine />}
-                  onClick={() => onSwitchTaskStatus('todo')}
-                >
-                  {t('Incomplete')}
+                  {t('Complete occurrence')}
                 </Button>
               ) : null}
               {info.type === 'edit' && !occurrenceReadOnly ? (
@@ -620,7 +618,7 @@ const TaskModal = ({
                 {formData.deadlineDateVal && deadline ? (
                   <div className="flex items-center gap-1">
                     <span>{deadline.value.format(showDeadlineTimeFormatter)}</span>
-                    {info.type === 'create' || (info.type === 'edit' && taskStatus !== 'done') ? (
+                    {taskMarker !== 'DONE' && taskMarker !== 'CANCELED' ? (
                       <div className="flex items-center rounded bg-zinc-500/10 px-1 text-xs font-normal text-zinc-400 dark:bg-white/20">
                         <CgSandClock className="text-xs" />
                         <span className="italic">{getDaysBetween(dayjs(), deadline.value)}</span>

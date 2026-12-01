@@ -17,6 +17,7 @@ function mockBlock(content: string) {
   }
   const update = vi.fn(async (_id, newContent) => {
     block.content = newContent
+    block.marker = /^(?:[ \t]*(?:(?:#+|\*+)[ \t]+)?)([A-Z]+)\b/.exec(newContent)?.[1] ?? ''
   })
   const move = vi.fn()
   vi.stubGlobal('logseq', {
@@ -104,10 +105,25 @@ describe('planning edits preserve task data', () => {
     const { block, update } = mockBlock('DOING Latest title\nnotes:: new')
     const task = { id: 'task', rawBlock: { content: 'TODO Stale title', marker: 'TODO' } } as AgendaEntity
     update.mockRejectedValueOnce(new Error('offline'))
-    await expect(updateBlockTaskStatus(task, 'done')).rejects.toThrow('offline')
+    await expect(updateBlockTaskStatus(task, 'DONE')).rejects.toThrow('offline')
     expect(block.content).toBe('DOING Latest title\nnotes:: new')
-    await updateBlockTaskStatus(task, 'done')
+    await updateBlockTaskStatus(task, 'DONE')
     expect(block.content).toBe('DONE Latest title\nnotes:: new')
+  })
+
+  test('changes only the current marker and rejects an unverified write', async () => {
+    const content =
+      '  ** DOING [#A] DOING review\r\nSCHEDULED: <2026-10-01 Thu>\r\nDEADLINE: <2026-10-08 Thu>\r\n:AGENDA:\r\nsize: XL\r\n:END:\r\n:LOGBOOK:\r\nCLOCK: [2026-10-01 Thu 09:00:00]\r\n:END:\r\nnotes:: stay'
+    const { block, update } = mockBlock(content)
+    const task = { id: 'task' } as AgendaEntity
+    update.mockResolvedValueOnce(undefined)
+    await expect(updateBlockTaskStatus(task, 'CANCELED')).rejects.toThrow('Could not verify')
+    expect(block.content).toBe(content)
+    await updateBlockTaskStatus(task, 'CANCELED')
+    await updateBlockTaskStatus(task, 'WAITING')
+    await updateBlockTaskStatus(task, 'WAITING')
+    expect(update).toHaveBeenCalledTimes(3)
+    expect(block.content).toBe(content.replace('** DOING', '** WAITING'))
   })
 
   test('sets, changes and clears size without rewriting dates, logs or unrelated metadata', async () => {

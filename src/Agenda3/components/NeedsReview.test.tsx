@@ -46,6 +46,7 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
       } as AgendaEntity['rawBlock'],
     }),
     task('Done task', { status: 'done' }),
+    task('Canceled task', { status: 'canceled', start: dayjs('2025-01-01') }),
   ]
   render(
     <Provider
@@ -66,8 +67,12 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
   expect(screen.queryByText(/Unscheduled \(/)).toBeNull()
   expect(screen.getAllByText('Old task')).toHaveLength(1)
   expect(screen.queryByText('Done task')).toBeNull()
+  expect(screen.queryByText('Canceled task')).toBeNull()
   expect(screen.getByText('Active Agenda filters apply')).toBeVisible()
   const recurring = screen.getByText('Recurring task').closest('article')!
+  const ordinary = screen.getByText('Old task').closest('article')!
+  expect(within(ordinary).getByLabelText('Status: TODO')).toBeVisible()
+  expect(within(ordinary).queryByRole('button', { name: 'Mark done' })).toBeNull()
   expect(within(recurring).queryByRole('button', { name: 'Reschedule' })).toBeNull()
   expect(within(recurring).getByRole('button', { name: 'Open in Logseq' })).toBeVisible()
 
@@ -81,34 +86,22 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
         rejectSave = reject
       }),
   )
-  const completeButton = within(screen.getByText('Old task').closest('article')!).getByRole('button', {
-    name: 'Mark done',
-  })
-  fireEvent.click(completeButton)
-  expect(updateEntity).toHaveBeenCalledWith({
-    type: 'task-status',
-    id: 'Old task',
-    data: 'done',
-    completionSource: completeButton,
-  })
-  expect(screen.getByText('Old task')).toBeVisible()
-  await act(async () => rejectSave(new Error('offline')))
-  await waitFor(() => expect(screen.getByText('Could not save task. Please try again.')).toBeVisible())
-  expect(screen.getByText('Old task')).toBeVisible()
-  expect(screen.getByRole('tab', { name: 'Rescheduling (3)', selected: true })).toBeVisible()
-
   const completeOccurrence = within(recurring).getByRole('button', { name: 'Complete occurrence' })
-  await act(async () => fireEvent.click(completeOccurrence))
+  fireEvent.click(completeOccurrence)
   expect(updateEntity).toHaveBeenLastCalledWith({
     type: 'task-status',
     id: 'Recurring task',
-    data: 'done',
+    data: 'DONE',
     completionSource: completeOccurrence,
     nativeOccurrence: {
       start: dayjs('2026-10-01'),
       expectedContent: 'TODO Recurring task\nSCHEDULED: <2026-10-01 Thu +1d>',
     },
   })
+  await act(async () => rejectSave(new Error('offline')))
+  await waitFor(() => expect(screen.getByText('offline')).toBeVisible())
+  expect(screen.getByText('Recurring task')).toBeVisible()
+  expect(screen.getByRole('tab', { name: 'Rescheduling (3)', selected: true })).toBeVisible()
 })
 
 test('each review category shows its own tasks and reasons when a task qualifies for both', () => {
@@ -119,6 +112,7 @@ test('each review category shows its own tasks and reasons when a task qualifies
     task('Both categories', { start: past }),
     task('Within limit', { start: future, priority: 'high' }),
     task('Overload only', { start: future }),
+    task('Canceled on a full day', { start: future, status: 'canceled', priority: 'blocker' }),
   ]
   render(
     <Provider

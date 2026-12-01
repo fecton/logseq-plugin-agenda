@@ -5,7 +5,8 @@ import '@/register/dayjs'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
 
 import { getDateView, navigateDateView, normalizeDateView, type DateView } from '../dateViews'
-import { separateTasksInDay, transformTasksToKanbanTasks } from '../task'
+import { projectCompletionHistory, separateTasksInDay, transformTasksToKanbanTasks } from '../task'
+import { getTaskMarker } from '../taskStatus'
 
 const dates = (view: DateView, anchor: string, firstDay = 1) =>
   getDateView(view, anchor, firstDay).days.map((day) => day.format('YYYY-MM-DD'))
@@ -89,6 +90,17 @@ describe('bounded board projections', () => {
     expect([...separateTasksInDay(results).keys()]).toEqual(['20270201', '20270202', '20270203'])
     expect(transformTasksToKanbanTasks([repeating], { range, showFirstEventInCycleOnly: true })).toEqual([])
     expect(transformTasksToKanbanTasks([task({ end: dayjs('2020-01-02') })], { range })).toEqual([])
+  })
+
+  test('elapsed range slices retain their marker while completion history displays DONE', () => {
+    const spanning = task({
+      end: range.end,
+      rawBlock: { marker: 'WAITING' } as AgendaTaskWithStartOrDeadline['rawBlock'],
+      doneHistory: [range.start],
+    })
+    const elapsed = transformTasksToKanbanTasks([spanning], { range, today: range.end })
+    expect(elapsed.map(getTaskMarker)).toEqual(['WAITING', 'WAITING', 'WAITING'])
+    expect(projectCompletionHistory(spanning).map(getTaskMarker)).toEqual(['DONE'])
   })
 
   test('recent sessions on an old task appear once per start day, retaining full task accounting', () => {

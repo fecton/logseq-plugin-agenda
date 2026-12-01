@@ -10,6 +10,7 @@ import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
 import useAutosave, { AUTOSAVE_DELAY, InvalidAutosaveValue } from '@/Agenda3/hooks/useAutosave'
 import type { AgendaEntity } from '@/types/entity'
 import type { TimeLog } from '@/types/task'
+import type { TaskMarker } from '@/types/taskStatus'
 
 import { genStart, type CreateTaskForm } from './useCreate'
 
@@ -78,6 +79,21 @@ const useEdit = (initialTask: AgendaEntity | null, validateSchedule?: ScheduleVa
   const saved = useRef(initialTask)
   const [formData, setFormData] = useState(() => toForm(initialTask))
   const draft = useRef(formData)
+
+  const saveStatus = (marker: TaskMarker, completionSource: HTMLButtonElement) => {
+    autosave.change('status', async (isCurrent) => {
+      const previous = saved.current
+      if (!previous || !isCurrent() || canWrite?.() === false) return
+      saved.current = await updateEntity({
+        type: 'task-status',
+        id: previous.id,
+        data: marker,
+        originalEntity: previous,
+        completionSource,
+        canWrite,
+      })
+    })
+  }
 
   const save = (key: string, patchFor: (task: AgendaEntity) => Partial<TaskUpdate>, delay = 0) => {
     autosave.change(
@@ -156,6 +172,7 @@ const useEdit = (initialTask: AgendaEntity | null, validateSchedule?: ScheduleVa
   return {
     autosave,
     getSaved: () => saved.current,
+    saveStatus,
     timeTotals: getTaskTimeTotals({
       allDay,
       start,

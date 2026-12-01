@@ -9,6 +9,7 @@ import { ReactSortable } from 'react-sortablejs'
 import { useTheme } from '@/Agenda3/components/ThemeProvider'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { categorizeTasksByPage } from '@/Agenda3/helpers/task'
+import { getTaskMarker } from '@/Agenda3/helpers/taskStatus'
 import { appAtom } from '@/Agenda3/models/app'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -17,6 +18,7 @@ import { cn } from '@/util/util'
 import { backlogsAtom, plannerBacklogsAtom } from '../models/entities/backlogs'
 import TaskPriorityBadge from './TaskPriorityBadge'
 import TaskSizeBadge from './TaskSizeBadge'
+import TaskStatusBadge from './TaskStatusBadge'
 import s from './backlog.module.less'
 import LogseqLogo from './icons/LogseqLogo'
 
@@ -124,6 +126,7 @@ const Backlog = ({
                           backlog: true,
                         })}
                       >
+                        <TaskStatusBadge marker={getTaskMarker(task)} className="mr-1 align-middle" />
                         <TaskSizeBadge size={task.size} className="mr-1 align-middle" />
                         <TaskPriorityBadge priority={task.priority} className="mr-1 align-middle" />
                         {task.showTitle}{' '}
