@@ -1,6 +1,6 @@
 import { Dropdown } from 'antd'
 import { ChevronDown } from 'lucide-react'
-import { forwardRef, useRef, useState } from 'react'
+import { forwardRef, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { getTaskMarkerOptions } from '@/Agenda3/helpers/taskStatus'
@@ -8,6 +8,8 @@ import { isTaskMarker, type TaskMarker } from '@/types/taskStatus'
 import { cn } from '@/util/util'
 
 import TaskStatusBadge, { STATUS_STYLES } from './TaskStatusBadge'
+
+const DRAG_START_EVENTS = ['pointerdown', 'mousedown', 'touchstart'] as const
 
 const TaskStatusMenu = forwardRef<
   HTMLButtonElement,
@@ -20,6 +22,19 @@ const TaskStatusMenu = forwardRef<
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
+  const label = `${t('Change status')}: ${t(marker)}`
+
+  useLayoutEffect(() => {
+    const button = trigger.current
+    if (!button) return
+
+    // The Kanban drag libraries listen on native ancestors before React handles the event.
+    const stopDragStart = (event: Event) => event.stopPropagation()
+    for (const type of DRAG_START_EVENTS) button.addEventListener(type, stopDragStart)
+    return () => {
+      for (const type of DRAG_START_EVENTS) button.removeEventListener(type, stopDragStart)
+    }
+  }, [])
 
   return (
     <Dropdown
@@ -60,17 +75,15 @@ const TaskStatusMenu = forwardRef<
           dark:hover:brightness-110`,
           STATUS_STYLES[marker].color,
         )}
-        aria-label={`${t('Change status')}: ${t(marker)}`}
+        aria-label={label}
+        title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-disabled={disabled || undefined}
         onClick={(event) => event.stopPropagation()}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-        onTouchStart={(event) => event.stopPropagation()}
       >
-        <TaskStatusBadge marker={marker} inheritColor className="px-0" />
-        <ChevronDown size={12} aria-hidden="true" />
+        <TaskStatusBadge marker={marker} inheritColor className="pointer-events-none px-0" />
+        <ChevronDown size={12} className="pointer-events-none" aria-hidden="true" />
       </button>
     </Dropdown>
   )

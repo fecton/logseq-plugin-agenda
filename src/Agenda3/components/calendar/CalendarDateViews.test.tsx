@@ -138,7 +138,19 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   expect(boards.queryByText('Canceled backlog task')).toBeNull()
   const trigger = boards.getByRole('button', { name: 'Change status: DOING' })
   expect(trigger).toHaveClass('bg-blue-100', 'text-blue-800', 'dark:bg-blue-950', 'dark:text-blue-300')
-  expect(within(trigger).getByLabelText('Status: DOING').className).not.toMatch(/(?:bg|text)-blue-/)
+  const badge = within(trigger).getByLabelText('Status: DOING')
+  expect(badge.className).not.toMatch(/(?:bg|text)-blue-/)
+  const card = trigger.closest('.droppable-task-element')!
+  const dragStart = vi.fn()
+  const chevron = trigger.querySelector(':scope > svg')!
+  for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
+    card.addEventListener(type, dragStart)
+    for (const part of [trigger, badge, chevron]) {
+      const down = new Event(type, { bubbles: true, cancelable: true })
+      expect(fireEvent(part, down)).toBe(true)
+    }
+  }
+  expect(dragStart).not.toHaveBeenCalled()
   fireEvent.click(trigger)
   const menu = await screen.findByRole('menu')
   expect(
