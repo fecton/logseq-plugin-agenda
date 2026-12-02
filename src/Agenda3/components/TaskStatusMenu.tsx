@@ -42,6 +42,8 @@ const TaskStatusMenu = forwardRef<
       autoFocus
       disabled={disabled}
       getPopupContainer={(button) => button.closest<HTMLElement>('[role="dialog"]') ?? document.body}
+      // Ant Design's dialog wrapper disables pointer events outside its content panel.
+      overlayStyle={{ pointerEvents: 'auto' }}
       open={open}
       onOpenChange={setOpen}
       menu={{

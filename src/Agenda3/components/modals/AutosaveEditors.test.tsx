@@ -200,7 +200,7 @@ test('the status shortcut opens the menu and status autosaves without closing or
   fireEvent.change(title, { target: { value: 'Debounced title' } })
   updateBlock.mockRejectedValueOnce(new Error('offline'))
   fireEvent.keyDown(title, { code: 'Enter', key: 'Enter', [getOS() === 'mac' ? 'metaKey' : 'ctrlKey']: true })
-  const menu = within(await screen.findByRole('menu'))
+  const menu = within(await dialog.findByRole('menu'))
   expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
     'TODO',
     'DOING',
@@ -210,17 +210,18 @@ test('the status shortcut opens the menu and status autosaves without closing or
     'DONE',
     'CANCELED',
   ])
-  const choice = menu.getByRole('menuitemradio', { name: 'WAITING' })
+  const choice = menu.getByRole('menuitemradio', { name: 'DOING' })
+  expect(getComputedStyle(choice).pointerEvents).toBe('auto')
   fireEvent.click(choice)
   expect(await dialog.findByRole('alert')).toHaveTextContent('offline')
   expect(dialog.getByRole('button', { name: 'Change status: TODO' })).toBeInTheDocument()
   fireEvent.click(dialog.getByRole('button', { name: 'Retry save' }))
-  expect(await dialog.findByRole('button', { name: 'Change status: WAITING' })).toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'Change status: WAITING' })).toHaveLength(2)
+  expect(await dialog.findByRole('button', { name: 'Change status: DOING' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Change status: DOING' })).toHaveLength(2)
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(block.content).toBe(content.replace('TODO Before', 'WAITING Debounced title'))
+  expect(block.content).toBe(content.replace('TODO Before', 'DOING Debounced title'))
 })
 
 test('filter closes with independent edits saved and an invalid query restored on reopen', async () => {
