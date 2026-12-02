@@ -17,10 +17,7 @@ const task = (id: string, overrides: Partial<AgendaEntity> = {}): AgendaEntity =
     rawBlock: {},
     ...overrides,
   } as AgendaEntity)
-const ids = (result: ReturnType<typeof classifyNeedsReview>) => ({
-  overdue: result.overdue.map(({ task }) => task.id),
-  count: result.count,
-})
+const overdueIds = (result: ReturnType<typeof classifyNeedsReview>) => result.overdue.map(({ task }) => task.id)
 
 describe('needs review', () => {
   test('includes all overdue history and deduplicates reasons; unscheduled and future-deadline tasks do not count', () => {
@@ -39,10 +36,7 @@ describe('needs review', () => {
       ],
       today,
     )
-    expect(ids(result)).toEqual({
-      overdue: ['old', 'deadline-only', 'both'],
-      count: 3,
-    })
+    expect(overdueIds(result)).toEqual(['old', 'deadline-only', 'both'])
     expect(result.overdue[2].reasons).toEqual(['schedule', 'deadline'])
   })
 
@@ -52,7 +46,7 @@ describe('needs review', () => {
       task('deadline', { deadline: { value: today.startOf('day'), allDay: false } }),
       task('future', { start: today.add(1, 'day') }),
     ]
-    expect(ids(classifyNeedsReview(tasks, today))).toEqual({ overdue: [], count: 0 })
+    expect(classifyNeedsReview(tasks, today).overdue).toHaveLength(0)
     expect(classifyNeedsReview(tasks, dayjs('2026-11-23T23:59:59')).overdue).toHaveLength(0)
     expect(classifyNeedsReview(tasks, dayjs('2026-11-24T00:00:00')).overdue.map(({ task }) => task.id)).toEqual([
       'deadline',
@@ -67,7 +61,7 @@ describe('needs review', () => {
       task('overnight', { start: dayjs('2026-11-22T23:45:00'), allDay: false }),
       task('custom-duration', { start: dayjs('2026-11-22T23:00:00'), allDay: false, estimatedTime: 90 }),
     ]
-    expect(ids(classifyNeedsReview(tasks, today)).overdue).toEqual(['range-overdue'])
+    expect(overdueIds(classifyNeedsReview(tasks, today))).toEqual(['range-overdue'])
     expect(classifyNeedsReview(tasks, today.add(1, 'day')).overdue).toHaveLength(4)
   })
 
@@ -84,7 +78,7 @@ describe('needs review', () => {
       ],
       today,
     )
-    expect(ids(result)).toEqual({ overdue: ['recurring'], count: 1 })
+    expect(overdueIds(result)).toEqual(['recurring'])
   })
 
   test('rescheduling clears only the schedule reason; marking done clears the item', () => {
@@ -94,7 +88,35 @@ describe('needs review', () => {
     })
     const moved = { ...initial, start: today.add(1, 'day') }
     expect(classifyNeedsReview([moved], today).overdue[0].reasons).toEqual(['deadline'])
-    expect(classifyNeedsReview([{ ...moved, deadline: undefined }], today).count).toBe(0)
-    expect(classifyNeedsReview([{ ...initial, status: 'done' }], today).count).toBe(0)
+    expect(classifyNeedsReview([{ ...moved, deadline: undefined }], today).overdue).toHaveLength(0)
+    expect(classifyNeedsReview([{ ...initial, status: 'done' }], today).overdue).toHaveLength(0)
+  })
+
+  test('queues unfinished source tasks missing any estimation field, including recurring series', () => {
+    const complete = { estimatedTime: 45, size: 'M', priority: 'medium' } as const
+    const missingTime = task('missing-time', { ...complete, estimatedTime: undefined })
+    const tasks = [
+      missingTime,
+      missingTime,
+      task('missing-size', { ...complete, size: undefined }),
+      task('missing-priority', { ...complete, priority: undefined }),
+      task('complete', complete),
+      task('skipped', { ...complete, estimatedTime: undefined, estimateSkipped: true }),
+      task('removed-size', { priority: 'high', estimateSkipped: true }),
+      task('agenda-series', { recurrence: { frequency: 'day', interval: 1, end: { type: 'never' } } }),
+      task('native-series', { rawBlock: { repeated: true } as AgendaEntity['rawBlock'] }),
+      task('done', { status: 'done' }),
+      task('canceled', { status: 'canceled' }),
+      task('history', { recurringPast: true }),
+      task('goal', { objective: { type: 'week', year: 2026, number: 48 } }),
+    ]
+    expect(classifyNeedsReview(tasks, today).estimation.map(({ id }) => id)).toEqual([
+      'missing-time',
+      'missing-size',
+      'missing-priority',
+      'removed-size',
+      'agenda-series',
+      'native-series',
+    ])
   })
 })

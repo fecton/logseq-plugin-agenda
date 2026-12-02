@@ -13,7 +13,7 @@ import type { AgendaObjective, AgendaObjectiveWithTasks } from '@/types/objectiv
 import type { AgendaTaskWithStart } from '@/types/task'
 import { getOS } from '@/util/util'
 
-import { ReviewTask } from '../NeedsReview'
+import NeedsReview, { ReviewTask } from '../NeedsReview'
 import ObjectiveCard from '../kanban/taskCard/ObjectiveCard'
 import TaskCard from '../kanban/taskCard/TaskCard'
 import EditDialogHost from './EditDialogHost'
@@ -98,6 +98,56 @@ test('task card and review open the same persistent editor across a source card 
   fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
   expect(screen.getByPlaceholderText('Title')).toHaveValue('Saved on close')
 })
+
+test.each(['1h30m', ''])(
+  'saves estimation together and clears the card with estimated time set to %j',
+  async (duration) => {
+    const unscheduled = { ...task, start: undefined, priority: 'high' as const }
+    const { updateBlock, block } = mockBlock(
+      unscheduled,
+      'TODO Before\n:AGENDA:\npriority: high\n:END:\nKeep the notes.',
+    )
+    render(
+      <Provider initialValues={[[agendaEntitiesAtom, [unscheduled]]]}>
+        <NeedsReview />
+      </Provider>,
+    )
+
+    expect(screen.getByRole('tab', { name: 'Estimation (1)', selected: true })).toBeVisible()
+    const card = screen.getByText('Before').closest('article')!
+    const save = within(card).getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    expect(within(card).getByText('High')).toBeVisible()
+    fireEvent.mouseDown(within(card).getByRole('combobox', { name: 'Size' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Size: M' }))
+    expect(save).toBeEnabled()
+    expect(updateBlock).not.toHaveBeenCalled()
+
+    const input = within(card).getByRole('combobox', { name: 'Estimated Time' })
+    if (duration) {
+      for (const invalid of ['tomorrow', '0m']) {
+        fireEvent.change(input, { target: { value: invalid } })
+        fireEvent.click(save)
+        expect(within(card).getByRole('alert')).toHaveTextContent('Enter a duration such as 30m or 1h30m.')
+        expect(updateBlock).not.toHaveBeenCalled()
+      }
+      fireEvent.change(input, { target: { value: duration } })
+      updateBlock.mockRejectedValueOnce(new Error('offline'))
+      fireEvent.click(save)
+      expect(await within(card).findByRole('alert')).toHaveTextContent('offline')
+      expect(input).toHaveValue(duration)
+      expect(save).toBeEnabled()
+    }
+
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Estimation (0)', selected: true })).toBeVisible())
+    expect(card).not.toBeInTheDocument()
+    expect(block.content).toContain(duration ? 'estimated: 1h30m' : 'estimateSkipped: true')
+    expect(block.content).toContain('size: M')
+    expect(block.content).toContain('priority: high')
+    expect(block.content).toContain('Keep the notes.')
+  },
+)
 
 test('objective title autosaves while keeping the current Logseq workflow marker', async () => {
   const objective = {

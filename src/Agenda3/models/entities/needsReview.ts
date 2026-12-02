@@ -28,22 +28,28 @@ export const dailyTaskOverflowAtom = atom((get) => {
   )
 })
 
-const overdueReviewAtom = atom((get) => classifyNeedsReview(get(agendaEntitiesAtom), dayjs(get(reviewDayAtom))))
+const reviewCategoriesAtom = atom((get) => classifyNeedsReview(get(agendaEntitiesAtom), dayjs(get(reviewDayAtom))))
 
 export const needsReviewAtom = atom((get) => {
-  const { overdue } = get(overdueReviewAtom)
+  const { overdue, estimation } = get(reviewCategoriesAtom)
   const overflow = get(dailyTaskOverflowAtom)
-  if (!overflow.size) return { overdue, overLimit: [], count: overdue.length }
 
   const overLimitById = new Map<string, { task: AgendaEntity; dates: readonly string[] }>()
-  for (const task of get(agendaEntitiesAtom)) {
-    const dates = overflow.get(task.id)
-    if (!dates || overLimitById.has(task.id) || task.status !== 'todo' || task.objective || task.recurringPast) continue
-    overLimitById.set(task.id, { task, dates })
+  if (overflow.size) {
+    for (const task of get(agendaEntitiesAtom)) {
+      const dates = overflow.get(task.id)
+      if (!dates || overLimitById.has(task.id) || task.status !== 'todo' || task.objective || task.recurringPast)
+        continue
+      overLimitById.set(task.id, { task, dates })
+    }
   }
   const overLimit = [...overLimitById.values()].sort(
     (a, b) => a.dates[0].localeCompare(b.dates[0]) || a.task.id.localeCompare(b.task.id),
   )
-  const count = new Set([...overdue.map(({ task }) => task.id), ...overLimitById.keys()]).size
-  return { overdue, overLimit, count }
+  const count = new Set([
+    ...overdue.map(({ task }) => task.id),
+    ...overLimitById.keys(),
+    ...estimation.map(({ id }) => id),
+  ]).size
+  return { overdue, overLimit, estimation, count }
 })

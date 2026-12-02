@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash-es'
 import { useRef, useState } from 'react'
 
-import { genDurationString, parseDurationString } from '@/Agenda3/helpers/block'
+import { ESTIMATED_DURATION_PATTERN, genDurationString, parseDurationString } from '@/Agenda3/helpers/block'
 import { validateRecurringSchedule } from '@/Agenda3/helpers/taskRecurrence'
 import { getTaskSessions, serializeSessions, validateSessions } from '@/Agenda3/helpers/taskSessions'
 import { getTaskTimeTotals } from '@/Agenda3/helpers/taskTime'
@@ -149,7 +149,7 @@ const useEdit = (initialTask: AgendaEntity | null, validateSchedule?: ScheduleVa
     }
     if ('estimatedTime' in data) {
       const value = next.estimatedTime?.trim()
-      if (value && !/^(?:\d+h(?:\s*\d+m)?|\d+m)$/i.test(value)) {
+      if (value && !ESTIMATED_DURATION_PATTERN.test(value)) {
         autosave.reject('estimatedTime', 'Enter a duration such as 30m or 1h30m.')
       } else {
         const estimatedTime = value ? parseDurationString(value) || undefined : undefined

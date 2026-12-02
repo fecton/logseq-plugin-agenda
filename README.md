@@ -90,7 +90,7 @@ In Agenda 3, create or edit a task and choose **Priority** beside Size: **Blocke
 
 Kanban automatically sorts each day with unfinished tasks first and completed tasks last, then by priority within each group. Unset tasks share Medium's rank, and equal-priority tasks keep their existing order. Dragging still moves tasks between dates or into Time Box, but cannot override priority order within a day. Time Box and Calendar keep scheduled-time positioning.
 
-Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is independent of Logseq's `[#A]`, `[#B]`, and `[#C]` markers. For recurring tasks, edit the drawer in Logseq. Priority changes preserve Size, dates, deadlines, notes, and other metadata.
+Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is independent of Logseq's `[#A]`, `[#B]`, and `[#C]` markers. For native recurring tasks, edit priority in Estimation when the task appears there, or edit the drawer in Logseq. Priority changes preserve Size, dates, deadlines, notes, and other metadata.
 
 ## Daily task limit
 
@@ -98,7 +98,7 @@ In **General Settings**, turn on **Enable daily task limit** and set **Tasks per
 
 You can still assign tasks to a full day. Excess tasks appear in dark red and in **Needs review → Overload** with their affected dates. Overload checks dates with one-time tasks, the next 30 days including today, dates in the main view, and the last selected Time Box day.
 
-**Needs review → Rescheduling** shows unfinished tasks whose scheduled period or deadline has passed. A task can appear in both tabs and contributes once to the sidebar total.
+**Needs review → Rescheduling** shows unfinished tasks whose scheduled period or deadline has passed. **Estimation** shows unfinished tasks missing estimated time, size, or priority. Fill in size and priority, add an estimated time if you have one, and choose **Save**. Agenda remembers when you leave estimated time blank. A task can appear in several tabs and contributes once to the sidebar total.
 
 ## Task sizes
 
@@ -106,7 +106,7 @@ In Agenda 3, create or edit a task and choose **Size**: **XXL, XL, L, M, or S**.
 
 Kanban and Time Box always show the size badge. Tasks without an assigned size display **Size: —**; open the task editor to choose a size.
 
-Sizes are saved in the task's existing `:AGENDA:` drawer as `size: XL`, alongside duration and other metadata. Recurring tasks retain their size; edit their metadata directly in Logseq, as with other recurrence edits.
+Sizes are saved in the task's existing `:AGENDA:` drawer as `size: XL`, alongside duration and other metadata. For native recurring tasks, edit size in Estimation when the task appears there, or edit the drawer in Logseq.
 
 ## Scheduled task-end notifications
 

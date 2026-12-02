@@ -15,12 +15,14 @@ export type OverdueTask = {
 /** Classify source blocks, never generated calendar occurrences or completion history. */
 export function classifyNeedsReview(entities: AgendaEntity[], now: Dayjs) {
   const overdue: OverdueTask[] = []
+  const estimation: AgendaEntity[] = []
   const seen = new Set<string>()
   const today = now.startOf('day')
 
   for (const task of entities) {
     if (task.status !== 'todo' || task.objective || task.recurringPast || seen.has(task.id)) continue
     seen.add(task.id)
+    if (!task.size || !task.priority || (!task.estimatedTime && !task.estimateSkipped)) estimation.push(task)
     const sessions = getTaskSessions(task)
     const scheduledEnd = sessions.length
       ? sessions.reduce((end, session) => (session.end.isAfter(end) ? session.end : end), sessions[0].end)
@@ -41,5 +43,5 @@ export function classifyNeedsReview(entities: AgendaEntity[], now: Dayjs) {
   }
 
   overdue.sort((a, b) => a.overdueSince.valueOf() - b.overdueSince.valueOf() || a.task.id.localeCompare(b.task.id))
-  return { overdue, count: overdue.length }
+  return { overdue, estimation }
 }

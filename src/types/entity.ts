@@ -35,6 +35,7 @@ export type AgendaEntity = {
   filters?: Filter[]
   repeat?: string // from logseq scheduled
   estimatedTime?: number // unit: minute, from agenda drawer estimated
+  estimateSkipped?: true // estimated time deliberately left blank in Needs review
   size?: TaskSize // relative task size, from agenda drawer size
   priority?: TaskPriority // agenda drawer priority; independent of Logseq A/B/C
   actualTime?: number // derived session durations + manual logs, in minutes; undefined for invalid sessions

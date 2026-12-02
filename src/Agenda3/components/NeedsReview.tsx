@@ -14,6 +14,7 @@ import { logseqAtom } from '@/Agenda3/models/logseq'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaEntity } from '@/types/entity'
 
+import EstimationTask from './EstimationTask'
 import TaskPriorityBadge from './TaskPriorityBadge'
 import TaskSizeBadge from './TaskSizeBadge'
 import TaskStatusBadge from './TaskStatusBadge'
@@ -117,12 +118,23 @@ export function ReviewTask({
 
 export default function NeedsReview() {
   const { t } = useTranslation()
-  const { overdue, overLimit, count } = useAtomValue(needsReviewAtom)
+  const { overdue, overLimit, estimation, count } = useAtomValue(needsReviewAtom)
   const settings = useAtomValue(settingsAtom)
   const [selectedCategory, setSelectedCategory] = useState<string>()
-  const defaultCategory = overdue.length || !overLimit.length ? 'rescheduling' : 'overload'
+  const defaultCategory = overdue.length
+    ? 'rescheduling'
+    : overLimit.length
+    ? 'overload'
+    : estimation.length
+    ? 'estimation'
+    : 'rescheduling'
   const emptyCategory = (description: string) => (
     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(count ? description : 'No tasks need review')} />
+  )
+  const tabLabel = (label: string, count: number) => (
+    <span className="text-xs">
+      {t(label)} ({count})
+    </span>
   )
 
   return (
@@ -132,13 +144,13 @@ export default function NeedsReview() {
       ) : null}
       <Tabs
         size="small"
-        tabBarGutter={16}
+        tabBarGutter={8}
         activeKey={selectedCategory ?? defaultCategory}
         onChange={setSelectedCategory}
         items={[
           {
             key: 'rescheduling',
-            label: `${t('Rescheduling')} (${overdue.length})`,
+            label: tabLabel('Rescheduling', overdue.length),
             children: overdue.length ? (
               <div className="space-y-2">
                 {overdue.map(({ task, reasons }) => (
@@ -151,7 +163,7 @@ export default function NeedsReview() {
           },
           {
             key: 'overload',
-            label: `${t('Overload')} (${overLimit.length})`,
+            label: tabLabel('Overload', overLimit.length),
             children: overLimit.length ? (
               <div className="space-y-2">
                 {overLimit.map(({ task, dates }) => (
@@ -160,6 +172,19 @@ export default function NeedsReview() {
               </div>
             ) : (
               emptyCategory('No overloaded tasks')
+            ),
+          },
+          {
+            key: 'estimation',
+            label: tabLabel('Estimation', estimation.length),
+            children: estimation.length ? (
+              <div className="space-y-2">
+                {estimation.map((task) => (
+                  <EstimationTask key={task.id} task={task} onSaveStart={() => setSelectedCategory('estimation')} />
+                ))}
+              </div>
+            ) : (
+              emptyCategory('No tasks need estimation')
             ),
           },
         ]}

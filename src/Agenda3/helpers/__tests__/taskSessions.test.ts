@@ -118,6 +118,28 @@ test('editing or clearing a legacy estimate freezes its box and preserves logs a
   }
 })
 
+test('skipping and later editing an estimate round-trips without rewriting native repeaters', async () => {
+  const scheduled = 'SCHEDULED: <2026-11-24 Tue 13:00 +1w>'
+  const deadline = 'DEADLINE: <2026-12-01 Tue +1w>'
+  const { block } = mockBlock(originalContent.replace(/SCHEDULED: .*/, scheduled).replace(/DEADLINE: .*/, deadline))
+  block.repeated = true
+  const load = () => transformBlockToAgendaEntity(block, { isInitialized: true }, [])
+  const initial = await load()
+  await updateTaskBlock({ ...initial, estimatedTime: undefined, estimateSkipped: true, projectId: 'page' }, initial)
+  const skipped = await load()
+  expect(skipped).toMatchObject({ estimatedTime: undefined, estimateSkipped: true, sessions: undefined })
+  expect(classifyNeedsReview([skipped], dayjs('2026-11-24')).estimation).toEqual([])
+
+  await updateTaskBlock({ ...skipped, estimatedTime: 90, projectId: 'page' }, skipped)
+  const estimated = await load()
+  expect(estimated).toMatchObject({ estimatedTime: 90, estimateSkipped: undefined, sessions: undefined })
+  expect(block.content).not.toContain('estimateSkipped:')
+  await updateTaskBlock({ ...estimated, estimatedTime: undefined, projectId: 'page' }, estimated)
+  expect(classifyNeedsReview([await load()], dayjs('2026-11-24')).estimation).toHaveLength(1)
+  expect(block.content).toContain(scheduled)
+  expect(block.content).toContain(deadline)
+})
+
 test('freezing an estimate uses the latest schedule and leaves malformed sessions untouched', async () => {
   const { block } = mockBlock()
   const initial = await transformBlockToAgendaEntity(block, { isInitialized: true }, [])
@@ -301,12 +323,12 @@ test('future sessions prevent schedule overdue; deadlines still count once; each
     ...legacy,
     sessions: [session('a', '2026-11-20T13:00'), session('b', '2026-11-24T15:00')],
   }
-  expect(classifyNeedsReview([task], dayjs('2026-11-24')).count).toBe(0)
+  expect(classifyNeedsReview([task], dayjs('2026-11-24')).overdue).toHaveLength(0)
   expect(
     classifyNeedsReview([{ ...task, deadline: { value: dayjs('2026-11-21'), allDay: true } }], dayjs('2026-11-24'))
       .overdue[0].reasons,
   ).toEqual(['deadline'])
-  expect(classifyNeedsReview([task], dayjs('2026-11-25')).count).toBe(1)
+  expect(classifyNeedsReview([task], dayjs('2026-11-25')).overdue).toHaveLength(1)
   expect(
     getDueTaskEndNotifications([task], dayjs('2026-11-20').valueOf(), dayjs('2026-11-25').valueOf()).map(
       (n) => n.sessionId,

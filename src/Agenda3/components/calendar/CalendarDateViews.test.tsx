@@ -187,7 +187,9 @@ test('a saved move onto a full day updates every view and turning the limit off 
   const block = {
     uuid: 'moved',
     marker: 'TODO',
-    content: `TODO Moved task\nSCHEDULED: <${tomorrow.format('YYYY-MM-DD ddd')} 14:00>`,
+    content: `TODO Moved task\nSCHEDULED: <${tomorrow.format(
+      'YYYY-MM-DD ddd',
+    )} 14:00>\n:AGENDA:\nestimated: 30m\nsize: M\npriority: medium\n:END:`,
     page: { id: 1 },
     format: 'markdown',
     scheduled: Number(tomorrow.format('YYYYMMDD')),
@@ -206,13 +208,15 @@ test('a saved move onto a full day updates every view and turning the limit off 
   })
   const tasks = [
     { id: 'high', title: 'Higher priority', showTitle: 'Higher priority', start: today.hour(11), priority: 'high' },
-    { id: 'moved', title: 'Moved task', showTitle: 'Moved task', start: tomorrow.hour(14) },
+    { id: 'moved', title: 'Moved task', showTitle: 'Moved task', start: tomorrow.hour(14), priority: 'medium' },
   ].map(
     (task) =>
       ({
         ...task,
         status: 'todo',
         allDay: false,
+        estimatedTime: 30,
+        size: 'M',
         project: { id: 'page', originalName: 'Work', bgColor: '#6495ed' },
         rawBlock: {},
       } as AgendaEntity),

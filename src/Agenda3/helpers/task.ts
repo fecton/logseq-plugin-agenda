@@ -282,6 +282,7 @@ export const transformBlockToAgendaEntity = async (
     allDay: usesAgendaSessions ? false : allDay,
     deadline,
     estimatedTime,
+    estimateSkipped: estimatedTime ? undefined : agendaDrawer?.estimateSkipped,
     project: transformPageToProject(page, _favoritePages),
     filters: _filters,
     timeLogs,

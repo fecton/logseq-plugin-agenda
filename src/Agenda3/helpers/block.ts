@@ -391,6 +391,7 @@ export const updateTaskBlock = async (
   const startChanged = changed(start, originalTask?.start)
   const startDetailsChanged = startChanged || changed(allDay, originalTask?.allDay)
   const endChanged = changed(end, originalTask?.end)
+  const estimateChanged = changed(estimatedTime, originalTask?.estimatedTime)
   let content = originalBlock.content
   if (changed(status, originalTask?.status)) {
     content = updateBlockTaskTitle(content, title, status)
@@ -428,11 +429,18 @@ export const updateTaskBlock = async (
     !allDay &&
     !end &&
     latest.sessions === undefined &&
-    changed(estimatedTime, originalTask?.estimatedTime) &&
+    estimateChanged &&
     !latest.sessionsError
       ? getTaskSessions(latest)
       : []
-  if (changed(estimatedTime, originalTask?.estimatedTime)) drawer.estimated = estimatedTime
+  if (estimateChanged) drawer.estimated = estimatedTime
+  if (
+    estimateChanged ||
+    ('estimateSkipped' in taskInfo && changed(taskInfo.estimateSkipped, originalTask?.estimateSkipped))
+  ) {
+    const savedEstimate = estimateChanged ? estimatedTime : latest.estimatedTime
+    drawer.estimateSkipped = savedEstimate ? undefined : taskInfo.estimateSkipped
+  }
   if (endChanged) drawer.end = end
   if (changed(bindObjectiveId, originalTask?.bindObjectiveId)) drawer.bindObjectiveId = bindObjectiveId
   if ('size' in taskInfo && changed(size, originalTask?.size)) drawer.size = size
@@ -543,6 +551,8 @@ export const deleteEntityBlock = async (uuid: string) => {
   return logseq.Editor.removeBlock(uuid)
 }
 
+export const ESTIMATED_DURATION_PATTERN = /^(?:\d+h(?:\s*\d+m)?|\d+m)$/i
+
 /**
  * parse estimated duration string
  * @param durationString string example: 1h30m
@@ -603,6 +613,7 @@ type AgendaDrawer = {
   recurrence?: TaskRecurrence
   recurrenceError?: string
   estimated?: number
+  estimateSkipped?: true
   end?: Dayjs
   objective?: AgendaEntityObjective
   bindObjectiveId?: string
@@ -628,7 +639,7 @@ export function parseAgendaDrawer(blockContent: string): AgendaDrawer | null {
       return [line.slice(0, separator).trim(), line.slice(separator + 1).trim()]
     })
   if (!properties.length) return null
-  const drawer = properties.reduce((acc, cur) => {
+  const drawer = properties.reduce<AgendaDrawer>((acc, cur) => {
     if (cur[0] === 'sessions') {
       try {
         return { ...acc, sessions: parseSessions(cur[1]) }
@@ -647,6 +658,7 @@ export function parseAgendaDrawer(blockContent: string): AgendaDrawer | null {
       }
     }
     if (cur[0] === 'estimated') return { ...acc, estimated: parseDurationString(cur[1]) }
+    if (cur[0] === 'estimateSkipped') return { ...acc, estimateSkipped: cur[1] === 'true' ? true : undefined }
     if (cur[0] === 'end') return { ...acc, end: dayjs(cur[1], DATE_FORMATTER) }
     if (cur[0] === 'objective') {
       // week-2023-46
@@ -664,7 +676,7 @@ export function parseAgendaDrawer(blockContent: string): AgendaDrawer | null {
     if (cur[0] === 'size') return { ...acc, size: parseTaskSize(cur[1]) }
     if (cur[0] === 'priority') return { ...acc, priority: parseTaskPriority(cur[1]) }
     return { ...acc, [cur[0]]: cur[1] }
-  }, {} as AgendaDrawer)
+  }, {})
   if (drawer.recurrence) {
     try {
       if (drawer.end || drawer.objective) throw new Error('Recurring schedules require timed sessions.')
@@ -690,6 +702,8 @@ export function genAgendaDrawerText(drawer: AgendaDrawer): string {
       let valueText = ''
       if (key === 'estimated') {
         valueText = genDurationString(originalVal)
+      } else if (key === 'estimateSkipped') {
+        valueText = 'true'
       } else if (key === 'end') {
         valueText = originalVal.format(DATE_FORMATTER)
       } else if (key === 'objective') {

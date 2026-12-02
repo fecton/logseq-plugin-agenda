@@ -80,8 +80,9 @@ test('refresh uses active filters and discards obsolete query results', async ()
   expect(result.current.planning.count).toBe(1)
 })
 
-test('counts a task with both review reasons once and recalculates slots with refreshed filtered results', async () => {
+test('counts tasks across all review categories once and recalculates from filtered results', async () => {
   const other = { ...task, id: 'two', priority: 'high' as const }
+  const unscheduled = { ...task, id: 'three', start: undefined }
   const initialSettings = { isInitialized: true, general: { dailyTaskLimitEnabled: true, dailyTaskLimit: 1 } }
   const { result } = renderHook(
     () => ({
@@ -102,9 +103,13 @@ test('counts a task with both review reasons once and recalculates slots with re
       ),
     },
   )
-  query.mockResolvedValueOnce([task, other])
+  query.mockResolvedValueOnce([task, other, unscheduled])
   await act(() => result.current.refresh())
-  expect(result.current.review).toMatchObject({ count: 2, overLimit: [{ task, dates: ['2025-01-01'] }] })
+  expect(result.current.review).toMatchObject({
+    count: 3,
+    overLimit: [{ task, dates: ['2025-01-01'] }],
+    estimation: [task, other, unscheduled],
+  })
   expect(result.current.review.overdue.find((item) => item.task.id === task.id)?.reasons).toEqual(['schedule'])
 
   const filtered = { ...initialSettings, selectedFilters: ['personal'] }
@@ -112,7 +117,7 @@ test('counts a task with both review reasons once and recalculates slots with re
   query.mockResolvedValueOnce([task])
   await act(() => result.current.refresh())
   expect(query).toHaveBeenLastCalledWith(filtered)
-  expect(result.current.review).toMatchObject({ count: 1, overLimit: [] })
+  expect(result.current.review).toMatchObject({ count: 1, overLimit: [], estimation: [task] })
 })
 
 test('includes the last Time Box day for repeating tasks beyond the rolling window', async () => {
