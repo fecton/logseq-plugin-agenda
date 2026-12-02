@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import type { AgendaEntity } from '@/types/entity'
 import type { AgendaTaskWithStart } from '@/types/task'
+import type { TaskMarker } from '@/types/taskStatus'
 
 import Column from './Column'
 
@@ -128,37 +129,42 @@ test('adds a session when scheduling a backlog task that uses sessions', () => {
   })
 })
 
-test('renders priority order, reorders refreshed tasks, and retains cross-day scheduling', () => {
-  const task = (id: string, priority?: AgendaTaskWithStart['priority'], status: 'todo' | 'done' = 'todo') =>
+test('renders priority and progress order, reorders refreshed tasks, and retains cross-day scheduling', () => {
+  const task = (id: string, priority?: AgendaTaskWithStart['priority'], marker: TaskMarker = 'TODO') =>
     ({
       id,
       priority,
-      status,
+      status: marker === 'DONE' ? 'done' : 'todo',
+      rawBlock: { marker },
       start: dayjs('2026-11-24T13:00'),
       allDay: false,
       estimatedTime: 60,
       size: 'XL',
     } as AgendaTaskWithStart)
   const tasks = [
-    task('done', 'highest', 'done'),
-    task('low', 'low'),
+    task('done', 'highest', 'DONE'),
+    task('low', 'low', 'NOW'),
     task('unset'),
-    task('medium', 'medium'),
+    task('medium', 'medium', 'DOING'),
     task('high', 'high'),
   ]
   drag.entities = tasks
   const day = dayjs('2026-11-25')
   const { rerender } = render(<Column day={day} tasks={tasks} />)
-  expect(screen.getAllByRole('article').map((el) => el.textContent)).toEqual(['high', 'unset', 'medium', 'low', 'done'])
+  expect(screen.getAllByRole('article').map((el) => el.textContent)).toEqual(['done', 'high', 'medium', 'unset', 'low'])
   expect(screen.getByTestId('sortable')).toHaveAttribute('data-sort', 'false')
   fireEvent.click(screen.getByRole('button', { name: 'Move to this day' }))
   const update = updateEntity.mock.calls[0][0]
   expect(update).toMatchObject({ id: 'medium', type: 'task-date', data: { allDay: false } })
   expect(update.data.start.format('YYYY-MM-DD HH:mm')).toBe('2026-11-25 13:00')
   expect(tasks[3]).toMatchObject({ priority: 'medium', size: 'XL' })
-  const refreshed = tasks.map((t) => (t.id === 'low' ? { ...t, priority: 'blocker' as const } : t))
+  const refreshed = tasks.map((t) => {
+    if (t.id === 'low') return { ...t, priority: 'blocker' as const }
+    if (t.id === 'unset') return { ...t, rawBlock: { ...t.rawBlock, marker: 'NOW' as const } }
+    return t
+  })
   rerender(<Column day={day} tasks={refreshed} />)
-  expect(screen.getAllByRole('article').map((el) => el.textContent)).toEqual(['low', 'high', 'unset', 'medium', 'done'])
+  expect(screen.getAllByRole('article').map((el) => el.textContent)).toEqual(['low', 'done', 'high', 'unset', 'medium'])
 })
 
 test('a month cell underneath the sidebar does not also move a card dropped into Time Box', () => {

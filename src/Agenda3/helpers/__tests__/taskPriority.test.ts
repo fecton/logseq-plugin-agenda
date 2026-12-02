@@ -106,12 +106,18 @@ test.each(['A', 'B', 'C'])(
   },
 )
 
-test('sorts unfinished first and ranks unset with Medium, preserving ties and the input', () => {
+test('sorts by priority first, then progress, preserving ties and the input', () => {
   const tasks = [
     { id: 'done-highest', status: 'done', priority: 'highest' },
     { id: 'low', status: 'todo', priority: 'low' },
     { id: 'unset-1', status: 'todo' },
-    { id: 'medium', status: 'todo', priority: 'medium' },
+    { id: 'canceled', status: 'canceled', priority: 'medium', rawBlock: { marker: 'CANCELED' } },
+    { id: 'waiting', status: 'todo', priority: 'medium', rawBlock: { marker: 'WAITING' } },
+    { id: 'later', status: 'todo', priority: 'medium', rawBlock: { marker: 'LATER' } },
+    { id: 'projected-done', status: 'done', priority: 'medium', rawBlock: { marker: 'DOING' } },
+    { id: 'doing', status: 'todo', priority: 'medium', rawBlock: { marker: 'DOING' } },
+    { id: 'now', status: 'todo', rawBlock: { marker: 'NOW' } },
+    { id: 'medium', status: 'todo', priority: 'medium', rawBlock: { marker: 'TODO' } },
     { id: 'highest', status: 'todo', priority: 'highest' },
     { id: 'unset-2', status: 'todo' },
     { id: 'high', status: 'todo', priority: 'high' },
@@ -123,16 +129,22 @@ test('sorts unfinished first and ranks unset with Medium, preserving ties and th
   const original = [...tasks]
   expect(sortKanbanTasks(tasks).map((task) => task.id)).toEqual([
     'blocker',
+    'done-blocker',
     'highest',
+    'done-highest',
     'high',
+    'now',
+    'doing',
     'unset-1',
     'medium',
     'unset-2',
+    'later',
+    'waiting',
+    'projected-done',
+    'canceled',
     'low',
-    'lowest',
-    'done-blocker',
-    'done-highest',
     'done-low',
+    'lowest',
   ])
   expect(tasks).toEqual(original)
   expect(sortKanbanTasks([])).toEqual([])

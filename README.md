@@ -88,7 +88,7 @@ The task's **Actual Time** counts the base sessions once plus manual logs. Each 
 
 In Agenda 3, create or edit a task and choose **Priority** beside Size: **Blocker, Highest, High, Medium, Low, or Lowest**. Blocker ranks above Highest and has a red blocked-circle icon; the other levels use colored arrows or an equals icon. New tasks created in Agenda default to Medium; existing tasks remain unset, and the field can be cleared. Kanban and Time Box always show a priority indicator. Assigned priorities also appear in Calendar, Backlog, and Needs review.
 
-Kanban automatically sorts each day with unfinished tasks first and completed tasks last, then by priority within each group. Unset tasks share Medium's rank, and equal-priority tasks keep their existing order. Dragging still moves tasks between dates or into Time Box, but cannot override priority order within a day. Time Box and Calendar keep scheduled-time positioning.
+Kanban sorts each day by priority first, with unset priorities ranked as Medium. Within each priority, the status order is **NOW, DOING, TODO, LATER, WAITING, DONE, CANCELED**. Tasks that tie on both keep their existing order. Dragging moves tasks between dates or into Time Box. Time Box and Calendar position tasks by scheduled time.
 
 Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is independent of Logseq's `[#A]`, `[#B]`, and `[#C]` markers. For native recurring tasks, edit priority in Estimation when the task appears there, or edit the drawer in Logseq. Priority changes preserve Size, dates, deadlines, notes, and other metadata.
 

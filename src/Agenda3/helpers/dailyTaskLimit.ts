@@ -25,7 +25,7 @@ function consecutiveRanges(days: Set<string>) {
   return ranges
 }
 
-/** Each date uses the same task projections and priority order as the Tasks view. */
+/** Each date uses the same task projections and sort order as the Tasks view. */
 export function getDailyTaskOverflow(
   entities: readonly AgendaEntity[],
   limit: number,

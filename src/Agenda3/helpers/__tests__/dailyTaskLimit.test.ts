@@ -40,6 +40,16 @@ test('keeps the highest priorities and source-order ties, one slot per unfinishe
   expect(getDailyTaskOverflow(entities, 3, today, []).size).toBe(0)
 })
 
+test('uses progress to break priority ties when assigning daily slots', () => {
+  const entities = [
+    task('medium-todo', { start: today, priority: 'medium' }),
+    task('medium-doing', { start: today, rawBlock: { marker: 'DOING' } as AgendaEntity['rawBlock'] }),
+    task('high-todo', { start: today, priority: 'high' }),
+  ]
+
+  expect([...getDailyTaskOverflow(entities, 2, today, [])]).toEqual([['medium-todo', [date(0)]]])
+})
+
 test('checks recurring assignments within the rolling, one-time and visible dates', () => {
   const base = session('series', -3, 9)
   const series = task('series', {
