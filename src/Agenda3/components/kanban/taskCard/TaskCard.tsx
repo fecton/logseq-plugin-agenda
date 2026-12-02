@@ -21,7 +21,7 @@ import type { TaskMarker } from '@/types/taskStatus'
 import { cn } from '@/util/util'
 
 import Group from '../../Group'
-import TaskStatusBadge from '../../TaskStatusBadge'
+import TaskStatusBadge, { STATUS_STYLES } from '../../TaskStatusBadge'
 import TaskStatusMenu from '../../TaskStatusMenu'
 import Toolbar from './Toolbar'
 import styles from './taskCard.module.less'
@@ -79,7 +79,7 @@ const TaskCard = ({
             type="button"
             aria-label={t('Complete occurrence')}
             title={t('Complete occurrence')}
-            className={cn('text-xl', overDailyLimit ? 'text-red-100' : 'text-gray-500 dark:text-gray-300')}
+            className="text-xl"
             disabled={savingStatus}
             onClick={(event) => {
               event.stopPropagation()
@@ -112,10 +112,10 @@ const TaskCard = ({
   return (
     <div
       className={cn(
-        'group/card cursor-pointer whitespace-pre-wrap rounded-md bg-white p-2 hover:shadow dark:bg-zinc-700',
+        'group/card cursor-pointer whitespace-pre-wrap rounded-md p-2 hover:shadow',
+        STATUS_STYLES[marker].color,
         {
-          'bg-[#edeef0] opacity-80 dark:bg-[#2f2f33]': task.status === 'done',
-          'task-over-daily-limit bg-red-900 text-white dark:bg-red-900': overDailyLimit,
+          'task-over-daily-limit ring-2 ring-inset ring-red-900 dark:ring-red-400': overDailyLimit,
           'p-1.5 text-xs': compact,
           // 循环任务及多天任务不能拖拽
           'droppable-task-element': canMove && !isMultipleDays && !noStart,
@@ -180,27 +180,20 @@ const TaskCard = ({
           }}
         >
           {/* ========= Toolbar ========= */}
-          <Toolbar
-            task={task}
-            groupType={groupType}
-            statusControl={statusControl}
-            compact={compact}
-            overDailyLimit={overDailyLimit}
-          />
+          <Toolbar task={task} groupType={groupType} statusControl={statusControl} compact={compact} />
 
           {/* ========= Title ========= */}
           <div
-            className={cn('my-0.5 select-none break-words text-gray-600 dark:text-gray-100', {
+            className={cn('my-0.5 select-none break-words', {
               'line-through': marker === 'DONE' || marker === 'CANCELED',
               'line-clamp-2': compact,
-              'text-white dark:text-white': overDailyLimit,
             })}
           >
             {task.showTitle}
           </div>
 
           {/* ========= Group(page or filter) Name ========= */}
-          {!compact && <Group task={task} type={groupType} className={overDailyLimit ? 'text-red-100' : undefined} />}
+          {!compact && <Group task={task} type={groupType} className="text-current" />}
         </div>
       </Dropdown>
     </div>

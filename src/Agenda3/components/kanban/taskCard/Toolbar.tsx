@@ -12,7 +12,6 @@ import { getTaskTimeTotals } from '@/Agenda3/helpers/taskTime'
 import { getDaysBetween } from '@/Agenda3/helpers/util'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
-import { cn } from '@/util/util'
 
 import TaskPriorityBadge from '../../TaskPriorityBadge'
 import TaskSizeBadge from '../../TaskSizeBadge'
@@ -24,13 +23,11 @@ const Toolbar = ({
   groupType,
   statusControl,
   compact = false,
-  overDailyLimit = false,
 }: {
   task: AgendaTaskWithStartOrDeadline
   groupType: 'page' | 'filter'
   compact?: boolean
   statusControl: ReactNode
-  overDailyLimit?: boolean
 }) => {
   const { currentGraph } = useAtomValue(logseqAtom)
   const displayedStart = task.daySessionStart ?? task.start
@@ -60,12 +57,7 @@ const Toolbar = ({
         ) : null}
         {/* Deadline icon */}
         {task.deadline ? (
-          <div
-            className={cn(
-              'flex items-center rounded bg-zinc-500/10 px-1 py-0.5 text-[10px] font-normal text-zinc-400 dark:bg-white/20',
-              overDailyLimit && 'bg-white/20 text-red-100',
-            )}
-          >
+          <div className="flex items-center rounded bg-zinc-500/10 px-1 py-0.5 text-[10px] font-normal dark:bg-white/20">
             <CgSandClock className="text-[10px]" />
             <span>{getDaysBetween(dayjs(), task.deadline.value)}</span>
           </div>
@@ -83,7 +75,7 @@ const Toolbar = ({
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {task.daySessionCount ? (
-          <span className={cn('text-[10px]', overDailyLimit ? 'text-red-100' : 'text-gray-500 dark:text-gray-300')}>
+          <span className="text-[10px]">
             {task.daySessionCount} {task.daySessionCount === 1 ? 'session' : 'sessions'}
             {' · '}
             {minutesToHHmm(task.dayPlannedMinutes)}

@@ -141,6 +141,7 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   const badge = within(trigger).getByLabelText('Status: DOING')
   expect(badge.className).not.toMatch(/(?:bg|text)-blue-/)
   const card = trigger.closest<HTMLElement>('.droppable-task-element')!
+  expect(card).toHaveClass('bg-blue-100', 'dark:bg-blue-950')
   const dragStart = vi.fn()
   const chevron = trigger.querySelector(':scope > svg')!
   for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
@@ -175,6 +176,8 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   await waitFor(() => expect(cancel).toHaveFocus())
   fireEvent.keyDown(cancel, { key: 'Enter', keyCode: 13, which: 13 })
   await waitFor(() => expect(boards.getAllByLabelText('Status: CANCELED')).toHaveLength(3))
+  expect(card).toHaveClass('bg-red-100', 'dark:bg-red-950')
+  expect(card).not.toHaveClass('bg-blue-100')
   expect(block.content).toBe(content.replace('DOING', 'CANCELED'))
   expect(modalOpened).not.toHaveBeenCalled()
   fireEvent.click(boards.getByRole('button', { name: 'Hide closed tasks' }))
@@ -277,7 +280,7 @@ test('a saved move onto a full day updates every view and turning the limit off 
   fireEvent.click(screen.getByRole('button', { name: 'Move task to today' }))
   await waitFor(() => expect(highlighted()).toHaveLength(3))
   expect(updateBlock).toHaveBeenCalledWith('moved', expect.stringContaining(today.format('YYYY-MM-DD')))
-  expect(highlighted()[0]).toHaveClass('bg-red-900')
+  expect(highlighted()[0]).toHaveClass('bg-slate-100', 'dark:bg-slate-900', 'ring-red-900')
   expect(highlighted()[0]).toHaveClass(taskCardStyles.dailyLimitCrosshatch)
   expect(crosshatched()).toHaveLength(1)
   expect(highlighted()[1]).toHaveClass('!bg-red-900')
