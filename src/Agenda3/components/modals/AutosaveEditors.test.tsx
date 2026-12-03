@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { genAgendaDrawerText } from '@/Agenda3/helpers/block'
 import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
+import { reviewDayAtom } from '@/Agenda3/models/entities/needsReview'
 import type { Filter } from '@/Agenda3/models/settings'
 import '@/register/dayjs'
 import type { AgendaEntity } from '@/types/entity'
@@ -102,13 +103,18 @@ test('task card and review open the same persistent editor across a source card 
 test.each(['1h30m', ''])(
   'saves estimation together and clears the card with estimated time set to %j',
   async (duration) => {
-    const unscheduled = { ...task, start: undefined, priority: 'high' as const }
+    const scheduled = { ...task, rawBlock: { ...task.rawBlock, scheduled: 20261124 }, priority: 'high' as const }
     const { updateBlock, block } = mockBlock(
-      unscheduled,
-      'TODO Before\n:AGENDA:\npriority: high\n:END:\nKeep the notes.',
+      scheduled,
+      'TODO Before\nSCHEDULED: <2026-11-24 Tue>\n:AGENDA:\npriority: high\n:END:\nKeep the notes.',
     )
     render(
-      <Provider initialValues={[[agendaEntitiesAtom, [unscheduled]]]}>
+      <Provider
+        initialValues={[
+          [agendaEntitiesAtom, [scheduled]],
+          [reviewDayAtom, '2026-11-24'],
+        ]}
+      >
         <NeedsReview />
       </Provider>,
     )
@@ -145,6 +151,7 @@ test.each(['1h30m', ''])(
     expect(block.content).toContain(duration ? 'estimated: 1h30m' : 'estimateSkipped: true')
     expect(block.content).toContain('size: M')
     expect(block.content).toContain('priority: high')
+    expect(block.content).toContain('SCHEDULED: <2026-11-24 Tue>')
     expect(block.content).toContain('Keep the notes.')
   },
 )

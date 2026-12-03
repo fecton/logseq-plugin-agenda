@@ -29,8 +29,8 @@ const task = (id: string, props: Partial<AgendaEntity> = {}) =>
     status: 'todo',
     allDay: true,
     project: { id: 'work', originalName: 'Work' },
-    rawBlock: {},
     ...props,
+    rawBlock: { scheduled: props.start && Number(props.start.format('YYYYMMDD')), ...props.rawBlock },
   } as AgendaEntity)
 
 test('shows only overdue tasks once, routes recurring edits to Logseq, and retains failed saves', async () => {
@@ -102,6 +102,11 @@ test('shows only overdue tasks once, routes recurring edits to Logseq, and retai
   await waitFor(() => expect(screen.getByText('offline')).toBeVisible())
   expect(screen.getByText('Recurring task')).toBeVisible()
   expect(screen.getByRole('tab', { name: 'Rescheduling (3)', selected: true })).toBeVisible()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimation (3)' }))
+  const estimation = within(screen.getByRole('tabpanel', { name: 'Estimation (3)' }))
+  expect(estimation.getByText('Deadline task')).toBeVisible()
+  expect(estimation.queryByText('Unscheduled task')).toBeNull()
 })
 
 test('each review category shows its own tasks and reasons when a task qualifies for both', () => {

@@ -1,12 +1,13 @@
 import dayjs from 'dayjs'
 import { atom } from 'jotai'
 
+import { getOverdueTasks } from '@/Agenda3/helpers/needsReview'
 import { getTaskSessions } from '@/Agenda3/helpers/taskSessions'
 import { RECENT_DAYS_RANGE } from '@/constants/agenda'
 import type { AgendaTaskWithStart, AgendaTaskWithStartOrDeadline } from '@/types/task'
 
 import { agendaEntitiesAtom } from './entities'
-import { needsReviewAtom } from './needsReview'
+import { reviewDayAtom } from './needsReview'
 import { agendaObjectivesAtom } from './objectives'
 
 export const calendarTasksAtom = atom((get) =>
@@ -131,4 +132,6 @@ export const thisMonthExcludeTomorrowTasksAtom = atom<AgendaTaskWithStart[]>((ge
   })
 })
 
-export const overdueTasksAtom = atom((get) => get(needsReviewAtom).overdue.map(({ task }) => task))
+export const overdueTasksAtom = atom((get) =>
+  getOverdueTasks(get(agendaEntitiesAtom), dayjs(get(reviewDayAtom))).map(({ task }) => task),
+)

@@ -14,8 +14,8 @@ const task = (id: string, overrides: Partial<AgendaEntity> = {}): AgendaEntity =
     status: 'todo',
     allDay: true,
     project: { id: 'page', originalName: 'Work' },
-    rawBlock: {},
     ...overrides,
+    rawBlock: { scheduled: overrides.start && Number(overrides.start.format('YYYYMMDD')), ...overrides.rawBlock },
   } as AgendaEntity)
 const overdueIds = (result: ReturnType<typeof classifyNeedsReview>) => result.overdue.map(({ task }) => task.id)
 
@@ -93,7 +93,7 @@ describe('needs review', () => {
   })
 
   test('queues unfinished source tasks missing any estimation field, including recurring series', () => {
-    const complete = { estimatedTime: 45, size: 'M', priority: 'medium' } as const
+    const complete = { start: today, estimatedTime: 45, size: 'M', priority: 'medium' } as const
     const missingTime = task('missing-time', { ...complete, estimatedTime: undefined })
     const tasks = [
       missingTime,
@@ -102,13 +102,18 @@ describe('needs review', () => {
       task('missing-priority', { ...complete, priority: undefined }),
       task('complete', complete),
       task('skipped', { ...complete, estimatedTime: undefined, estimateSkipped: true }),
-      task('removed-size', { priority: 'high', estimateSkipped: true }),
-      task('agenda-series', { recurrence: { frequency: 'day', interval: 1, end: { type: 'never' } } }),
-      task('native-series', { rawBlock: { repeated: true } as AgendaEntity['rawBlock'] }),
-      task('done', { status: 'done' }),
-      task('canceled', { status: 'canceled' }),
-      task('history', { recurringPast: true }),
-      task('goal', { objective: { type: 'week', year: 2026, number: 48 } }),
+      task('removed-size', { start: today, priority: 'high', estimateSkipped: true }),
+      task('agenda-series', {
+        sessions: [{ id: 's1', start: today, end: today.add(1, 'hour') }],
+        recurrence: { frequency: 'day', interval: 1, end: { type: 'never' } },
+      }),
+      task('native-series', { start: today, rawBlock: { repeated: true } as AgendaEntity['rawBlock'] }),
+      task('done', { start: today, status: 'done' }),
+      task('canceled', { start: today, status: 'canceled' }),
+      task('history', { start: today, recurringPast: true }),
+      task('goal', { start: today, objective: { type: 'week', year: 2026, number: 48 } }),
+      task('undated-agenda-task', { priority: 'high', size: 'M' }),
+      task('only-logged', { timeLogs: [{ start: today, end: today.add(1, 'hour'), amount: 60 }] }),
     ]
     expect(classifyNeedsReview(tasks, today).estimation.map(({ id }) => id)).toEqual([
       'missing-time',

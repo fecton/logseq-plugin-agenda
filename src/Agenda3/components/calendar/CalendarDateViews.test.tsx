@@ -607,8 +607,8 @@ test('a saved move onto a full day updates every view and turning the limit off 
         allDay: false,
         estimatedTime: 30,
         size: 'M',
-        project: { id: 'page', originalName: 'Work', bgColor: '#6495ed' },
-        rawBlock: {},
+        project: { id: 'page', originalName: 'Work', bgColor: '#6495ed', isJournal: false },
+        rawBlock: { scheduled: Number(task.start.format('YYYYMMDD')) } as unknown as AgendaEntity['rawBlock'],
       } as AgendaEntity),
   )
   const settings = {
