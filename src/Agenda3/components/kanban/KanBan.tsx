@@ -1,34 +1,22 @@
-import dayjs from 'dayjs'
 import { useAtomValue } from 'jotai'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { DATE_FORMATTER_FOR_KEY, separateTasksInDay, transformTasksToKanbanTasks } from '@/Agenda3/helpers/task'
+import type { NoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
-import { reviewDayAtom } from '@/Agenda3/models/entities/needsReview'
-import { calendarTasksAtom, tasksWithStartOrDeadlineAtom } from '@/Agenda3/models/entities/tasks'
+import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
+import { kanbanDaysAtom } from '@/Agenda3/models/noteGroups'
 import { settingsAtom } from '@/Agenda3/models/settings'
 import type { AgendaTaskWithStartOrDeadline } from '@/types/task'
 
 import Column from './Column'
 
-export default function KanBan() {
+export default function KanBan({ noteGroups }: { noteGroups: NoteGroupExpansion }) {
   const settings = useAtomValue(settingsAtom)
   const range = useAtomValue(dateViewAtom)
-  const today = useAtomValue(reviewDayAtom)
-  const sourceTasks = useAtomValue(tasksWithStartOrDeadlineAtom)
+  const days = useAtomValue(kanbanDaysAtom)
   const allTasks = useAtomValue(calendarTasksAtom)
   const container = useRef<HTMLDivElement>(null)
   const hideCompleted = settings.viewOptions?.hideCompleted
-  const tasks = useMemo(
-    () =>
-      transformTasksToKanbanTasks(sourceTasks, {
-        showFirstEventInCycleOnly: settings.viewOptions?.showFirstEventInCycleOnly,
-        range: { start: range.visibleStart, end: range.visibleEnd },
-        today: dayjs(today),
-      }).filter((task) => !hideCompleted || task.status === 'todo'),
-    [sourceTasks, range, settings.viewOptions, hideCompleted, today],
-  )
-  const tasksInDay = separateTasksInDay(tasks)
   const accountingTasks = allTasks.filter((task) => !hideCompleted || task.status === 'todo')
   const month = range.view === 'month'
   const visibleStart = range.visibleStart.valueOf()
@@ -50,14 +38,14 @@ export default function KanBan() {
               {day.format('ddd')}
             </div>
           ))}
-        {range.days.map((day) => (
+        {days.map((column) => (
           <Column
-            key={day.format('YYYY-MM-DD')}
-            day={day}
-            tasks={tasksInDay.get(day.format(DATE_FORMATTER_FOR_KEY)) ?? []}
+            key={column.date}
+            column={column}
             accountingTasks={accountingTasks}
             compact={month}
-            muted={month && !day.isSame(range.start, 'month')}
+            muted={month && !column.day.isSame(range.start, 'month')}
+            noteGroups={noteGroups}
           />
         ))}
       </div>

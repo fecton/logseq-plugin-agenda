@@ -9,6 +9,7 @@ import { LuCalendarDays, LuKanbanSquare } from 'react-icons/lu'
 
 import { navigateDateView, type DateView } from '@/Agenda3/helpers/dateViews'
 import { track } from '@/Agenda3/helpers/umami'
+import { useDatedNoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import useSettings from '@/Agenda3/hooks/useSettings'
 import { type App, appAtom } from '@/Agenda3/models/app'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
@@ -28,6 +29,7 @@ const MultipleView = ({ className }: { className?: string }) => {
   const { settings, setSettings } = useSettings()
   const dateView = useAtomValue(dateViewAtom)
   const { count: reviewCount } = useAtomValue(needsReviewAtom)
+  const noteGroups = useDatedNoteGroupExpansion(app.view)
 
   const VIEWS = [
     {
@@ -165,6 +167,11 @@ const MultipleView = ({ className }: { className?: string }) => {
             {t('Needs review')} ({reviewCount})
           </Button>
           <CalendarOperation value={dateView.view} onChange={setDateView} />
+          {noteGroups.hasGroups && (
+            <Button onClick={noteGroups.toggleAll}>
+              {noteGroups.allExpanded ? t('Collapse all') : t('Expand all')}
+            </Button>
+          )}
           <Segmented
             value={app.view}
             className="!bg-gray-200 dark:!bg-zinc-700"
@@ -181,7 +188,9 @@ const MultipleView = ({ className }: { className?: string }) => {
           ) : null}
         </div>
       </div>
-      <div className="h-0 flex-1">{app.view === 'tasks' ? <KanBan /> : <Calendar />}</div>
+      <div className="h-0 flex-1">
+        {app.view === 'tasks' ? <KanBan noteGroups={noteGroups} /> : <Calendar noteGroups={noteGroups} />}
+      </div>
     </div>
   )
 }

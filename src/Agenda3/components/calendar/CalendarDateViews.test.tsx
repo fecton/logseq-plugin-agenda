@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { DATE_VIEWS, getDateView } from '@/Agenda3/helpers/dateViews'
 import { DEFAULT_WORKING_HOURS } from '@/Agenda3/helpers/workingHours'
 import useAgendaEntities from '@/Agenda3/hooks/useAgendaEntities'
+import { useDatedNoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import { appAtom } from '@/Agenda3/models/app'
 import { agendaEntitiesAtom } from '@/Agenda3/models/entities/entities'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -13,14 +14,15 @@ import type { AgendaEntity } from '@/types/entity'
 import { TASK_MARKERS } from '@/types/taskStatus'
 
 import Backlog from '../Backlog'
+import MainArea from '../MainArea'
 import NeedsReview from '../NeedsReview'
 import TaskStatusBadge from '../TaskStatusBadge'
-import KanBan from '../kanban/KanBan'
+import KanbanView from '../kanban/KanBan'
 import taskCardStyles from '../kanban/taskCard/taskCard.module.less'
 import EditDialogHost from '../modals/EditDialogHost'
 import TimeBox from '../timebox/TimeBox'
 import WorkingHoursModal from '../timebox/WorkingHoursModal'
-import Calendar from './Calendar'
+import CalendarView from './Calendar'
 
 vi.mock('@/Agenda3/components/ThemeProvider', () => ({ useTheme: () => ({ currentTheme: 'light' }) }))
 vi.mock('@/Agenda3/hooks/useSessionScheduling', () => ({ default: () => vi.fn(), captureSessionLeave: vi.fn() }))
@@ -48,6 +50,14 @@ afterEach(() => {
 
 const workNote = { id: 'work', originalName: 'Work note', isJournal: false }
 
+function Calendar() {
+  return <CalendarView noteGroups={useDatedNoteGroupExpansion('calendar')} />
+}
+
+function KanBan() {
+  return <KanbanView noteGroups={useDatedNoteGroupExpansion('tasks')} />
+}
+
 function scheduledTask(id: string, start: dayjs.Dayjs, overrides: Partial<AgendaEntity> = {}): AgendaEntity {
   return {
     id,
@@ -61,6 +71,144 @@ function scheduledTask(id: string, start: dayjs.Dayjs, overrides: Partial<Agenda
     ...overrides,
   }
 }
+
+test('the toolbar and individual controls share expansion state and reset to each view’s defaults', () => {
+  const day = dayjs().startOf('day')
+  const tasks = [
+    scheduledTask('Work one', day),
+    scheduledTask('Work two', day),
+    ...['Home one', 'Home two'].map((title) =>
+      scheduledTask(title, day, {
+        project: { id: 'home', originalName: 'Home note', isJournal: false },
+      }),
+    ),
+  ]
+  function RefreshTasks() {
+    const setTasks = useSetAtom(agendaEntitiesAtom)
+    return (
+      <>
+        <button onClick={() => setTasks(tasks.slice(1))}>Remove group member</button>
+        <button onClick={() => setTasks(tasks)}>Restore group member</button>
+      </>
+    )
+  }
+  render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, tasks],
+        [
+          appAtom,
+          { view: 'calendar', anchorDate: day.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [
+          settingsAtom,
+          {
+            isInitialized: true,
+            viewOptions: { dateRange: 'day' },
+            general: { dailyTaskLimit: 1, dailyTaskLimitEnabled: true },
+          },
+        ],
+      ]}
+    >
+      <RefreshTasks />
+      <MainArea />
+    </Provider>,
+  )
+
+  const group = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} note`) })
+  const clickToolbar = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'false')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(group('Work'))
+  fireEvent.click(group('Home'))
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'true')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+  clickToolbar('Collapse all')
+  expect(screen.queryByText('Work one')).toBeNull()
+  expect(screen.queryByText('Home one')).toBeNull()
+  fireEvent.click(group('Work'))
+  clickToolbar('Expand all')
+  expect(screen.getByText('Work one').closest('.fc-event')).toHaveClass('fc-event-draggable')
+  expect(screen.getByText('Home one')).toBeVisible()
+  clickToolbar('Remove group member')
+  expect(screen.queryByRole('button', { name: /^Work note/ })).toBeNull()
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+  clickToolbar('Restore group member')
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'false')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Tasks' }))
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'true')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+  group('Home').focus()
+  expect(group('Home')).toHaveFocus()
+  fireEvent.click(group('Home'))
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'false')
+  expect(group('Home')).toHaveClass('task-over-daily-limit')
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.queryByRole('button', { name: /^Home one\b/ })).toBeNull()
+  clickToolbar('Expand all')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+  clickToolbar('Collapse all')
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'false')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'false')
+  clickToolbar('Next')
+  expect(screen.queryByRole('button', { name: /^(Expand|Collapse) all$/ })).toBeNull()
+  clickToolbar('Previous')
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'true')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Calendar' }))
+  expect(group('Work')).toHaveAttribute('aria-expanded', 'false')
+  expect(group('Home')).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('Kanban month shares group state with overflow and includes overflow-only groups in the toolbar action', async () => {
+  const day = dayjs('2026-11-25')
+  const backlog = { id: 'later', originalName: 'Later note', isJournal: false }
+  const tasks = [
+    scheduledTask('Primary work', day, { priority: 'highest' }),
+    scheduledTask('Secondary work', day, { priority: 'high' }),
+    scheduledTask('Standalone', day, { project: { ...workNote, id: 'solo' } }),
+    scheduledTask('Deferred one', day, { project: backlog, priority: 'low' }),
+    scheduledTask('Deferred two', day, { project: backlog, priority: 'lowest' }),
+  ]
+  render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, tasks],
+        [
+          appAtom,
+          { view: 'tasks', anchorDate: day.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [settingsAtom, { isInitialized: true, viewOptions: { dateRange: 'month' } }],
+      ]}
+    >
+      <MainArea />
+    </Provider>,
+  )
+
+  const compact = within(screen.getByRole('region', { name: day.format('YYYY-MM-DD') }))
+  const workGroup = { name: 'Work note (2 tasks)' }
+  const laterGroup = { name: 'Later note (2 tasks)' }
+  const openOverflow = () => fireEvent.click(compact.getByRole('button', { name: '+2 more' }))
+  expect(compact.queryByRole('button', laterGroup)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+  expect(compact.getByRole('button', workGroup)).toHaveAttribute('aria-expanded', 'false')
+  expect(compact.getByRole('button', { name: 'Standalone' })).toBeVisible()
+  openOverflow()
+  const fullDay = within(await screen.findByRole('region', { name: 'All tasks for 2026-11-25' }))
+  expect(fullDay.getByRole('button', laterGroup)).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(fullDay.getByRole('button', workGroup))
+  expect(compact.getByRole('button', workGroup)).toHaveAttribute('aria-expanded', 'true')
+  expect(compact.getByRole('button', { name: 'Primary work' })).toBeVisible()
+  fireEvent.click(compact.getByRole('button', workGroup))
+  expect(compact.getByRole('button', workGroup)).toHaveAttribute('aria-expanded', 'false')
+  expect(compact.getByRole('button', { name: '+2 more' })).toHaveAttribute('aria-expanded', 'false')
+  openOverflow()
+  const reopened = within(await screen.findByRole('region', { name: 'All tasks for 2026-11-25' }))
+  expect(reopened.getByRole('button', workGroup)).toHaveAttribute('aria-expanded', 'false')
+})
 
 test('Calendar expands same-note all-day tasks, keeps timed events in place, and refreshes the group after edits', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2400)
@@ -266,7 +414,9 @@ test('both views label journal tasks even after a date move and keep different j
   const kanban = within(screen.getByRole('region', { name: 'Kanban' }))
   const dayColumn = within(kanban.getByRole('region', { name: day.format('YYYY-MM-DD') }))
   expect(calendar.getAllByRole('button', { name: 'Journal (2 tasks)' })).toHaveLength(2)
-  const headings = dayColumn.getAllByRole('heading', { name: 'Journal' })
+  const headings = dayColumn
+    .getAllByRole('button', { name: 'Journal (2 tasks)' })
+    .map((button) => button.closest('h3')!)
   expect(headings).toHaveLength(2)
   for (const [index, heading] of headings.entries()) {
     expect(heading.nextElementSibling).toHaveAttribute('data-id', tasks[index * 2].id)

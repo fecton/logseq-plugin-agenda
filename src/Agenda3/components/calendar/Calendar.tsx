@@ -7,35 +7,30 @@ import timeGridPlugin from '@fullcalendar/timegrid'
 import clsx from 'clsx'
 import dayjs from 'dayjs'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '@/Agenda3/components/ThemeProvider'
-import {
-  type CalendarNoteGroup,
-  calendarNoteDayKey,
-  indexCalendarNoteGroups,
-} from '@/Agenda3/helpers/calendarNoteGroups'
+import type { CalendarNoteGroup } from '@/Agenda3/helpers/calendarNoteGroups'
 import { DAILY_LIMIT_EVENT_CLASS, isCalendarEventOverDailyLimit } from '@/Agenda3/helpers/dailyTaskLimit'
 import { CALENDAR_VIEW_IDS } from '@/Agenda3/helpers/dateViews'
-import { transformAgendaTaskToCalendarEvent } from '@/Agenda3/helpers/fullCalendar'
 import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
-import { getSourceNoteId, getSourceNoteLabel } from '@/Agenda3/helpers/sourceNote'
+import { getNoteGroupKey, getSourceNoteId, getSourceNoteLabel } from '@/Agenda3/helpers/sourceNote'
 import { track } from '@/Agenda3/helpers/umami'
+import type { NoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import useSessionScheduling, { captureSessionLeave } from '@/Agenda3/hooks/useSessionScheduling'
 import { appAtom } from '@/Agenda3/models/app'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
 import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
-import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { logseqAtom } from '@/Agenda3/models/logseq'
-import { settingsAtom } from '@/Agenda3/models/settings'
+import { calendarNoteGroupsAtom } from '@/Agenda3/models/noteGroups'
 // import useTheme from '@/hooks/useTheme'
 import type { AgendaEntity } from '@/types/entity'
 import { cn } from '@/util/util'
 
+import NoteGroupButton from '../NoteGroupButton'
 import TaskModal from '../modals/TaskModal'
 import { type CreateTaskForm } from '../modals/TaskModal/useCreate'
 import TheCalendarEvent from './TheCalendarEvent'
@@ -49,75 +44,56 @@ const FULL_CALENDAR_24HOUR_FORMAT = {
 } as const
 type OrderedEvent = { id: string; title: string; start: number; duration: number; allDay: number }
 
-const Calendar = () => {
+const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
   const { t } = useTranslation()
   const calendarRef = useRef<FullCalendar>(null)
   const { currentTheme: theme } = useTheme()
   const app = useAtomValue(appAtom)
   const onEventScheduleUpdate = useSessionScheduling()
-  const tasksWithStartOrDeadline = useAtomValue(calendarTasksAtom)
-  const settings = useAtomValue(settingsAtom)
   const { currentGraph } = useAtomValue(logseqAtom)
   const dateView = useAtomValue(dateViewAtom)
   const overflow = useAtomValue(dailyTaskOverflowAtom)
+  const notes = useAtomValue(calendarNoteGroupsAtom)
+  const { expandedIds, toggleGroup } = noteGroups
   const range = { start: dateView.visibleStart, end: dateView.visibleEnd }
   const calendarView = CALENDAR_VIEW_IDS[dateView.view]
   const displayStart = dateView.start.format('YYYY-MM-DD')
   const startingDay = dateView.view === 'workWeek' ? 1 : dateView.firstDay
-  const groupType = settings.selectedFilters?.length ? 'filter' : 'page'
-  const { hideCompleted, showFirstEventInCycleOnly, showTimeLog } = settings.viewOptions ?? {}
-  const notes = useMemo(() => {
-    const visibleRange = { start: dateView.visibleStart, end: dateView.visibleEnd }
-    const events = tasksWithStartOrDeadline
-      .filter((task) => !hideCompleted || task.status === 'todo')
-      .flatMap((task) =>
-        transformAgendaTaskToCalendarEvent(task, {
-          showFirstEventInCycleOnly,
-          showTimeLog,
-          groupType,
-          range: visibleRange,
-        }),
-      )
-    return indexCalendarNoteGroups(events, visibleRange)
-  }, [tasksWithStartOrDeadline, hideCompleted, showFirstEventInCycleOnly, showTimeLog, groupType, dateView])
-  const [expandedNote, setExpandedNote] = useState<string>()
-  const expandedGroup = expandedNote && notes.groups.has(expandedNote) ? expandedNote : undefined
-  useEffect(() => setExpandedNote(undefined), [calendarView, displayStart, startingDay])
-  useEffect(() => {
-    if (expandedNote && !expandedGroup) setExpandedNote(undefined)
-  }, [expandedNote, expandedGroup])
   const calendarEvents = useMemo(
     () => [
       ...notes.entries
-        .filter(({ groupKey }) => !groupKey || groupKey === expandedGroup || !notes.groups.has(groupKey))
+        .filter(({ groupKey }) => !groupKey || expandedIds.has(groupKey) || !notes.groups.has(groupKey))
         .map(({ event }) => event),
       ...Array.from(notes.groups.values(), ({ event }) => event),
     ],
-    [notes, expandedGroup],
+    [notes, expandedIds],
   )
   const eventOrder = useMemo(() => {
-    const group = expandedGroup ? notes.groups.get(expandedGroup) : undefined
-    if (!group) return 'start,-duration,allDay,title'
-    const members = new Set(
-      notes.entries.filter(({ groupKey }) => groupKey === expandedGroup).map(({ event }) => event.id),
-    )
-    const rank = (event: OrderedEvent) => (event.id === expandedGroup ? 0 : members.has(event.id) ? 1 : 2)
-    const title = (event: OrderedEvent) => (rank(event) < 2 ? group.event.title ?? '' : event.title)
+    if (!expandedIds.size) return 'start,-duration,allDay,title'
+    const groupByEvent = new Map([...expandedIds].map((id) => [id, id]))
+    for (const { event, groupKey } of notes.entries) {
+      if (groupKey && expandedIds.has(groupKey)) groupByEvent.set(event.id, groupKey)
+    }
     return (first: unknown, second: unknown) => {
       const a = first as OrderedEvent
       const b = second as OrderedEvent
+      const aGroup = groupByEvent.get(a.id) ?? ''
+      const bGroup = groupByEvent.get(b.id) ?? ''
+      const aTitle = notes.groups.get(aGroup)?.event.title ?? a.title
+      const bTitle = notes.groups.get(bGroup)?.event.title ?? b.title
       return (
         a.start - b.start ||
         b.duration - a.duration ||
         a.allDay - b.allDay ||
-        title(a).localeCompare(title(b)) ||
-        rank(a) - rank(b) ||
+        aTitle.localeCompare(bTitle) ||
+        aGroup.localeCompare(bGroup) ||
+        Number(b.id === bGroup) - Number(a.id === aGroup) ||
         a.title.localeCompare(b.title)
       )
     }
-  }, [notes, expandedGroup])
+  }, [notes, expandedIds])
   const groupOverDailyLimit = (group: CalendarNoteGroup) =>
-    expandedGroup !== group.event.id && group.memberTaskIds.some((id) => overflow.get(id)?.includes(group.date))
+    !expandedIds.has(group.event.id) && group.memberTaskIds.some((id) => overflow.get(id)?.includes(group.date))
 
   const openEditDialog = useSetAtom(openEditDialogAtom)
   const [createTaskModal, setCreateTaskModal] = useState<
@@ -202,7 +178,7 @@ const Calendar = () => {
         droppable
         editable
         selectable
-        dayMaxEventRows={!expandedGroup}
+        dayMaxEventRows={expandedIds.size === 0}
         weekNumbers
         weekNumberContent={({ num, date }) => <WeekNumber weekNumber={num} date={date} />}
         defaultTimedEventDuration="00:30"
@@ -269,36 +245,24 @@ const Calendar = () => {
           const { event } = info
           const group = notes.groups.get(event.id)
           if (group) {
-            const expanded = expandedGroup === event.id
-            const label = getSourceNoteLabel(group.project, t('Journal'))
-            const groupLabel = t('{{note}} ({{count}} tasks)', { note: label, count: group.taskCount })
-            const accessibleLabel = groupOverDailyLimit(group)
-              ? `${groupLabel} · ${t('Daily task limit exceeded')}`
-              : groupLabel
             return (
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-label={accessibleLabel}
-                title={label}
-                className="flex w-full min-w-0 items-center gap-1 px-0.5 text-left font-semibold focus-visible:outline focus-visible:outline-1
-                  focus-visible:-outline-offset-1"
-                onClick={(click) => {
-                  click.stopPropagation()
-                  setExpandedNote((current) => (current === event.id ? undefined : event.id))
-                }}
-              >
-                <ChevronRight className={cn('h-3 w-3 shrink-0', { 'rotate-90': expanded })} aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                <span>{group.taskCount}</span>
-              </button>
+              <NoteGroupButton
+                project={group.project}
+                taskCount={group.taskCount}
+                expanded={expandedIds.has(event.id)}
+                overDailyLimit={groupOverDailyLimit(group)}
+                onToggle={() => toggleGroup(event.id)}
+                className="px-0.5"
+              />
             )
           }
           const { project, eventKind } = event.extendedProps
           const noteId = getSourceNoteId(project)
           const related = event.allDay
             ? notes.relatedAllDayEvents.has(event.id)
-            : event.start && noteId && notes.matchingNoteDays.has(calendarNoteDayKey(dayjs(event.start), noteId))
+            : event.start &&
+              noteId &&
+              notes.matchingNoteDays.has(getNoteGroupKey(dayjs(event.start).format('YYYY-MM-DD'), noteId))
           const noteLabel =
             eventKind !== 'time-log' && (project?.isJournal || related)
               ? getSourceNoteLabel(project, t('Journal'))

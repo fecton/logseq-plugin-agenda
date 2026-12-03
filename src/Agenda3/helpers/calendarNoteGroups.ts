@@ -4,15 +4,11 @@ import dayjs, { type Dayjs } from 'dayjs'
 import type { CalendarEvent } from '@/types/fullcalendar'
 import type { AgendaProject } from '@/types/project'
 
-import { getSourceNoteId, getSourceNoteLabel, getSourceTaskId } from './sourceNote'
+import { getNoteGroupKey, getSourceNoteId, getSourceNoteLabel, getSourceTaskId } from './sourceNote'
 import { getNativeRepeatStarts } from './task'
 import type { SessionRange } from './taskRecurrence'
 
 const DATE_FORMAT = 'YYYY-MM-DD'
-
-export function calendarNoteDayKey(date: Dayjs, noteId: string) {
-  return `agenda-note:${date.format(DATE_FORMAT)}:${noteId}`
-}
 
 export type CalendarNoteGroup = {
   event: EventInput & { id: string }
@@ -66,7 +62,7 @@ export function indexCalendarNoteGroups(events: CalendarEvent[], range: SessionR
           inRange(date) && date.isBefore(exclusiveEnd);
           date = date.add(1, 'day')
         ) {
-          keys.push(calendarNoteDayKey(date, noteId))
+          keys.push(getNoteGroupKey(date.format(DATE_FORMAT), noteId))
         }
         allDayKeysByEvent.set(displayed.id, keys)
         if (exclusiveEnd.isSame(nextDay) && keys.length) {
@@ -77,7 +73,7 @@ export function indexCalendarNoteGroups(events: CalendarEvent[], range: SessionR
         }
       } else {
         for (const start of repeatStarts || [dayjs(displayed.start)]) {
-          if (inRange(start)) keys.push(calendarNoteDayKey(start, noteId))
+          if (inRange(start)) keys.push(getNoteGroupKey(start.format(DATE_FORMAT), noteId))
         }
       }
 

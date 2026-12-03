@@ -4,11 +4,30 @@ import dayjs from 'dayjs'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { projectKanbanDay } from '@/Agenda3/helpers/kanbanNoteGroups'
+import { useNoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import type { AgendaEntity } from '@/types/entity'
-import type { AgendaTaskWithStart } from '@/types/task'
+import type { AgendaTaskWithStart, AgendaTaskWithStartOrDeadline } from '@/types/task'
 import type { TaskMarker } from '@/types/taskStatus'
 
-import Column from './Column'
+import KanbanColumn, { type ColumnProps } from './Column'
+
+function Column({
+  day,
+  tasks,
+  ...props
+}: Omit<ColumnProps, 'column' | 'noteGroups'> & {
+  day: dayjs.Dayjs
+  tasks: AgendaTaskWithStartOrDeadline[]
+}) {
+  const column = projectKanbanDay(day, tasks, props.compact)
+  const noteGroups = useNoteGroupExpansion(
+    column.rows.filter((row) => 'project' in row).map((row) => row.id),
+    column.date,
+    true,
+  )
+  return <KanbanColumn column={column} noteGroups={noteGroups} {...props} />
+}
 
 const { updateEntity, drag, destroyDraggable } = vi.hoisted(() => ({
   updateEntity: vi.fn(),
@@ -250,7 +269,7 @@ test('Kanban groups the ranked cards in full days while preserving the month pre
   drag.entities = tasks
   render(<Column compact day={day} tasks={tasks} />)
 
-  expect(screen.queryByRole('heading', { name: 'Work' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Work (2 tasks)' })).toBeNull()
   expect(screen.getAllByRole('article').map((card) => card.textContent)).toEqual(['blocker', 'medium', 'standalone'])
   fireEvent.click(screen.getByRole('button', { name: '+1 more' }))
 
@@ -261,8 +280,9 @@ test('Kanban groups the ranked cards in full days while preserving the month pre
     'low',
     'standalone',
   ])
-  expect(fullDay.getByRole('heading', { name: 'Work' }).nextElementSibling).toHaveTextContent('medium')
-  expect(fullDay.getByRole('heading', { name: 'Work' }).nextElementSibling?.nextElementSibling).toHaveTextContent('low')
+  const heading = fullDay.getByRole('button', { name: 'Work (2 tasks)' }).closest('h3')!
+  expect(heading.nextElementSibling).toHaveTextContent('medium')
+  expect(heading.nextElementSibling?.nextElementSibling).toHaveTextContent('low')
   fireEvent.click(fullDay.getByRole('button', { name: 'Move to this day' }))
   expect(updateEntity).toHaveBeenCalledWith({ type: 'task-date', id: 'medium', data: { start: day, allDay: true } })
 })

@@ -2,6 +2,8 @@
   "Today": "Today",
   "Calendar": "Calendar",
   "Journal": "Journal",
+  "Expand all": "Expand all",
+  "Collapse all": "Collapse all",
   "{{note}} ({{count}} tasks)": "{{note}} ({{count}} tasks)",
   "Tasks": "Tasks",
   "Complete": "Complete",
