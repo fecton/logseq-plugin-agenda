@@ -26,7 +26,8 @@ vi.mock('@/Agenda3/components/ThemeProvider', () => ({ useTheme: () => ({ curren
 vi.mock('@/Agenda3/hooks/useSessionScheduling', () => ({ default: () => vi.fn(), captureSessionLeave: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, { position }: { position?: number } = {}) => key.replace('{{position}}', String(position)),
+    t: (key: string, values: Record<string, unknown> = {}) =>
+      key.replace(/{{(\w+)}}/g, (_, name) => String(values[name])),
     i18n: { language: 'en' },
   }),
 }))
@@ -42,6 +43,242 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  modalOpened.mockClear()
+})
+
+const workNote = { id: 'work', originalName: 'Work note', isJournal: false }
+
+function scheduledTask(id: string, start: dayjs.Dayjs, overrides: Partial<AgendaEntity> = {}): AgendaEntity {
+  return {
+    id,
+    title: id,
+    showTitle: id,
+    status: 'todo',
+    allDay: true,
+    start,
+    project: workNote,
+    rawBlock: { uuid: id } as AgendaEntity['rawBlock'],
+    ...overrides,
+  }
+}
+
+test('Calendar expands same-note all-day tasks, keeps timed events in place, and refreshes the group after edits', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2400)
+  const computedStyle = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element))
+  const day = dayjs().startOf('day')
+  const filter = { id: 'filtered', name: 'Selected filter', color: '#6495ed', query: '' }
+  const settings = { isInitialized: true, selectedFilters: [filter.id], viewOptions: { dateRange: 'day' as const } }
+  const recurring = scheduledTask('Repeating task', day.subtract(2, 'day'), {
+    rrule: { dtstart: day.subtract(2, 'day').format('YYYY-MM-DD'), interval: 1, freq: 'daily' },
+  })
+  const allDay = scheduledTask('One-time task', day)
+  const timed = scheduledTask('Timed task', day.hour(10), { allDay: false })
+  const later = scheduledTask('Later task', day.add(1, 'day'))
+  const standalone = scheduledTask('Other note task', day, {
+    project: { ...workNote, id: 'other', originalName: 'Other note' },
+  })
+  const tasks = [allDay, recurring, timed, later, standalone].map((task) => ({ ...task, filters: [filter] }))
+
+  function RefreshTasks() {
+    const setTasks = useSetAtom(agendaEntitiesAtom)
+    const setSettings = useSetAtom(settingsAtom)
+    return (
+      <>
+        <button
+          onClick={() => setTasks(tasks.map((task) => (task.id === allDay.id ? { ...task, status: 'done' } : task)))}
+        >
+          Complete task
+        </button>
+        <button
+          onClick={() => setSettings({ ...settings, viewOptions: { ...settings.viewOptions, hideCompleted: true } })}
+        >
+          Hide completed
+        </button>
+        <button
+          onClick={() =>
+            setTasks(tasks.map((task) => (task.id === allDay.id ? { ...task, start: day.add(1, 'day') } : task)))
+          }
+        >
+          Move task
+        </button>
+      </>
+    )
+  }
+
+  render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, tasks],
+        [
+          appAtom,
+          { view: 'calendar', anchorDate: day.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [settingsAtom, settings],
+      ]}
+    >
+      <RefreshTasks />
+      <Calendar />
+      <EditDialogHost />
+    </Provider>,
+  )
+
+  const toggle = () => screen.getByRole('button', { name: 'Work note (2 tasks)' })
+  expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+  expect(toggle().closest('.fc-event')).not.toHaveClass('fc-event-draggable')
+  expect(screen.queryByText(allDay.title)).toBeNull()
+  expect(screen.queryByText(recurring.title)).toBeNull()
+  expect(screen.getByText(standalone.title)).toBeVisible()
+  const timedEvent = screen.getByText(timed.title).closest<HTMLElement>('.fc-timegrid-event')!
+  expect(within(timedEvent).getByText(workNote.originalName)).toBeVisible()
+  expect(timedEvent).toHaveClass('fc-event-draggable')
+
+  toggle().focus()
+  expect(toggle()).toHaveFocus()
+  fireEvent.click(toggle())
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText(allDay.title).closest('.fc-event')).toHaveClass('fc-event-draggable')
+  fireEvent.click(screen.getByText(recurring.title))
+  expect(modalOpened).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      type: 'edit',
+      initialTaskData: expect.objectContaining({ id: recurring.id }),
+      occurrenceStart: day,
+    }),
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Complete task' }))
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide completed' }))
+  expect(screen.queryByRole('button', { name: 'Work note (2 tasks)' })).toBeNull()
+  expect(screen.getByText(recurring.title)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Move task' }))
+  expect(screen.queryByText(allDay.title)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Work note (2 tasks)' })).toBeNull()
+})
+
+test('Calendar keeps multi-day bars, marks overloaded collapsed groups, and counts timed sessions by task', () => {
+  const day = dayjs().startOf('day')
+  const span = scheduledTask('Spanning task', day.subtract(1, 'day'), { end: day.add(1, 'day') })
+  const timedNote = { id: 'timed', originalName: 'Timed note', isJournal: false }
+  const timed = scheduledTask('Two sessions', day.hour(9), {
+    allDay: false,
+    project: timedNote,
+    sessions: [9, 11].map((hour) => ({
+      id: `at-${hour}`,
+      start: day.hour(hour),
+      end: day.hour(hour).add(30, 'minute'),
+    })),
+  })
+  const log = scheduledTask('Logged work', day, {
+    start: undefined,
+    project: timedNote,
+    timeLogs: [{ start: day.hour(10), end: day.hour(10).add(30, 'minute'), amount: 30 }],
+  })
+  const { container } = render(
+    <Provider
+      initialValues={[
+        [
+          agendaEntitiesAtom,
+          [
+            span,
+            timed,
+            log,
+            scheduledTask('High priority', day, { priority: 'highest' }),
+            scheduledTask('Low priority', day, { priority: 'low' }),
+          ],
+        ],
+        [
+          appAtom,
+          { view: 'calendar', anchorDate: day.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [
+          settingsAtom,
+          {
+            isInitialized: true,
+            general: { dailyTaskLimit: 1, dailyTaskLimitEnabled: true },
+            viewOptions: { dateRange: 'threeDays', showTimeLog: true },
+          },
+        ],
+      ]}
+    >
+      <Calendar />
+    </Provider>,
+  )
+
+  const group = screen.getByRole('button', { name: 'Work note (2 tasks) · Daily task limit exceeded' })
+  expect(group.closest('.fc-event')).toHaveClass('task-over-daily-limit')
+  const spanEvent = screen.getByText(span.title).closest<HTMLElement>('.fc-daygrid-event')!
+  expect(within(spanEvent).getByText(workNote.originalName)).toBeVisible()
+  expect(spanEvent).not.toHaveClass('fc-event-start')
+  expect(spanEvent).toHaveClass('fc-event-end')
+  expect(container.querySelectorAll('.fc-timegrid-event')).toHaveLength(3)
+  expect(screen.queryByText(timedNote.originalName)).toBeNull()
+  fireEvent.click(group)
+  expect(screen.getByRole('button', { name: 'Work note (2 tasks)' }).closest('.fc-event')).not.toHaveClass(
+    'task-over-daily-limit',
+  )
+  expect(screen.getByText('Low priority').closest('.fc-event')).toHaveClass('task-over-daily-limit')
+})
+
+test('both views label journal tasks even after a date move and keep different journal pages apart', () => {
+  const day = dayjs().startOf('day')
+  const journal = (id: string) => ({ id, originalName: `Original ${id}`, isJournal: true })
+  const tasks = [
+    scheduledTask('First journal task', day, { project: journal('a') }),
+    scheduledTask('Second journal task', day, { project: journal('a') }),
+    scheduledTask('Third journal task', day, { project: journal('b') }),
+    scheduledTask('Fourth journal task', day, { project: journal('b') }),
+    scheduledTask('Standalone journal task', day, { project: journal('c') }),
+  ]
+  const moved = tasks[4]
+  function MoveTask() {
+    const setTasks = useSetAtom(agendaEntitiesAtom)
+    return (
+      <button onClick={() => setTasks([...tasks.slice(0, 4), { ...moved, start: day.add(1, 'day') }])}>
+        Move Journal task
+      </button>
+    )
+  }
+
+  render(
+    <Provider
+      initialValues={[
+        [agendaEntitiesAtom, tasks],
+        [
+          appAtom,
+          { view: 'tasks', anchorDate: day.format('YYYY-MM-DD'), rightSidebarFolded: false, sidebarType: 'timebox' },
+        ],
+        [settingsAtom, { isInitialized: true, viewOptions: { dateRange: 'threeDays' } }],
+      ]}
+    >
+      <MoveTask />
+      <section aria-label="Kanban">
+        <KanBan />
+      </section>
+      <section aria-label="Calendar">
+        <Calendar />
+      </section>
+    </Provider>,
+  )
+
+  const calendar = within(screen.getByRole('region', { name: 'Calendar' }))
+  const kanban = within(screen.getByRole('region', { name: 'Kanban' }))
+  const dayColumn = within(kanban.getByRole('region', { name: day.format('YYYY-MM-DD') }))
+  expect(calendar.getAllByRole('button', { name: 'Journal (2 tasks)' })).toHaveLength(2)
+  const headings = dayColumn.getAllByRole('heading', { name: 'Journal' })
+  expect(headings).toHaveLength(2)
+  for (const [index, heading] of headings.entries()) {
+    expect(heading.nextElementSibling).toHaveAttribute('data-id', tasks[index * 2].id)
+    expect(heading.nextElementSibling?.nextElementSibling).toHaveAttribute('data-id', tasks[index * 2 + 1].id)
+    expect(heading.nextElementSibling).toHaveClass('droppable-task-element')
+  }
+  expect(within(dayColumn.getByRole('button', { name: moved.title })).getByText('Journal')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Move Journal task' }))
+  const nextColumn = within(kanban.getByRole('region', { name: day.add(1, 'day').format('YYYY-MM-DD') }))
+  expect(within(nextColumn.getByRole('button', { name: moved.title })).getByText('Journal')).toBeVisible()
+  expect(calendar.getByText(moved.title).closest('.fc-event')).toHaveTextContent('Journal')
+  expect(screen.queryByText(/^Original /)).toBeNull()
 })
 
 test('all seven status badges use distinct colors and icon shapes with readable labels', () => {

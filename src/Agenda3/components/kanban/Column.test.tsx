@@ -232,6 +232,41 @@ test('month cells show the first three priorities and open the complete sorted d
   expect(destroyDraggable).toHaveBeenCalledTimes(2)
 })
 
+test('Kanban groups the ranked cards in full days while preserving the month preview and day drop', async () => {
+  const day = dayjs('2026-11-25')
+  const task = (id: string, priority: AgendaTaskWithStart['priority'], pageId = 'page'): AgendaTaskWithStart => ({
+    ...backlogTask,
+    id,
+    priority,
+    start: day.subtract(1, 'day'),
+    project: { ...backlogTask.project, id: pageId, originalName: pageId === 'page' ? 'Work' : id },
+  })
+  const tasks = [
+    task('low', 'low'),
+    task('standalone', 'medium', 'other'),
+    task('medium', 'high'),
+    task('blocker', 'blocker', 'top'),
+  ]
+  drag.entities = tasks
+  render(<Column compact day={day} tasks={tasks} />)
+
+  expect(screen.queryByRole('heading', { name: 'Work' })).toBeNull()
+  expect(screen.getAllByRole('article').map((card) => card.textContent)).toEqual(['blocker', 'medium', 'standalone'])
+  fireEvent.click(screen.getByRole('button', { name: '+1 more' }))
+
+  const fullDay = within(await screen.findByRole('region', { name: 'All tasks for 2026-11-25' }))
+  expect(fullDay.getAllByRole('article').map((card) => card.textContent)).toEqual([
+    'blocker',
+    'medium',
+    'low',
+    'standalone',
+  ])
+  expect(fullDay.getByRole('heading', { name: 'Work' }).nextElementSibling).toHaveTextContent('medium')
+  expect(fullDay.getByRole('heading', { name: 'Work' }).nextElementSibling?.nextElementSibling).toHaveTextContent('low')
+  fireEvent.click(fullDay.getByRole('button', { name: 'Move to this day' }))
+  expect(updateEntity).toHaveBeenCalledWith({ type: 'task-date', id: 'medium', data: { start: day, allDay: true } })
+})
+
 test('failed drops keep the existing cards and report the error', async () => {
   const error = vi.spyOn(message, 'error').mockImplementation(() => undefined as never)
   updateEntity.mockRejectedValueOnce(new Error('Save failed'))

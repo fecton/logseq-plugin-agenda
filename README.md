@@ -54,6 +54,8 @@ Tasks and Calendar share **1 day**, **3 days**, **5 days**, **1 week**, and **1 
 
 Use **Previous**, **Today**, and **Next** in either mode. Three days starts on the selected date; workweek always shows its Monday–Friday, even when today is a weekend. Full weeks and month grids follow the configured week start. Tasks month shows three compact cards per day; **+N more** opens the full, scrollable day list. Cards in that list support the same editing and dragging as the main board. Time Box remains independently navigable.
 
+When two or more tasks come from the same Logseq page on a day, Tasks puts their cards together under the page name. Calendar shows an expandable row for matching single-day all-day tasks, with source labels on related timed events and multi-day bars. Tasks from journal pages display **Journal** in both views.
+
 Keyboard shortcuts: **T** switches Tasks/Calendar, **W** toggles Month/Week (selecting Month from other ranges), and **[[** / **]]** navigate periods. Shortcuts are inactive while typing or using a modal. Changing views never edits task blocks.
 
 ## Planned sessions
@@ -88,7 +90,7 @@ The task's **Actual Time** counts the base sessions once plus manual logs. Each 
 
 In Agenda 3, create or edit a task and choose **Priority** beside Size: **Blocker, Highest, High, Medium, Low, or Lowest**. Blocker ranks above Highest and has a red blocked-circle icon; the other levels use colored arrows or an equals icon. New tasks created in Agenda default to Medium; existing tasks remain unset, and the field can be cleared. Kanban and Time Box always show a priority indicator. Assigned priorities also appear in Calendar, Backlog, and Needs review.
 
-Kanban sorts each day by priority first, with unset priorities ranked as Medium. Within each priority, the status order is **NOW, DOING, TODO, LATER, WAITING, DONE, CANCELED**. Tasks that tie on both keep their existing order. Dragging moves tasks between dates or into Time Box. Time Box and Calendar position tasks by scheduled time.
+Kanban sorts by priority first, with unset priorities ranked as Medium. Within each priority, the status order is **NOW, DOING, TODO, LATER, WAITING, DONE, CANCELED**. Tasks that tie on both keep their existing order. Each note group takes the position of its highest-ranked card. Dragging moves tasks between dates or into Time Box. Time Box and Calendar position timed tasks by scheduled time.
 
 Priority is stored as `priority: high` in the existing `:AGENDA:` drawer. It is independent of Logseq's `[#A]`, `[#B]`, and `[#C]` markers. For native recurring tasks, edit priority in Estimation when the task appears there, or edit the drawer in Logseq. Priority changes preserve Size, dates, deadlines, notes, and other metadata.
 

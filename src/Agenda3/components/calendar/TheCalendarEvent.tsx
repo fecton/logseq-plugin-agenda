@@ -13,13 +13,25 @@ import TaskPriorityBadge from '../TaskPriorityBadge'
 import TaskSizeBadge from '../TaskSizeBadge'
 import TaskStatusBadge from '../TaskStatusBadge'
 
-const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContentArg; overDailyLimit?: boolean }) => {
+const TheCalendarEvent = ({
+  info,
+  noteLabel,
+  overDailyLimit = false,
+}: {
+  info: EventContentArg
+  noteLabel?: string
+  overDailyLimit?: boolean
+}) => {
   const { t } = useTranslation()
   const taskData = info.event.extendedProps
   const showTitle = `${taskData.eventKind === 'time-log' ? 'Actual · ' : ''}${
     taskData?.id ? taskData.showTitle : info.event.title
   }`
   const overflowLabel = overDailyLimit ? t('Daily task limit exceeded') : undefined
+  const tooltip = [showTitle, noteLabel, overflowLabel].filter(Boolean).join(' · ')
+  const sourceNote = noteLabel && (
+    <span className="max-w-[35%] truncate rounded bg-black/10 px-0.5 text-[0.85em] font-normal">{noteLabel}</span>
+  )
   const isShowTimeText = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') > 50
   const isSmallHeight = info.event.allDay === false && dayjs(info.event.end).diff(info.event.start, 'minute') <= 20
   const marker = taskData.status ? getTaskMarker(taskData as AgendaEntity) : undefined
@@ -39,7 +51,7 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
           className={cn('relative flex w-full cursor-pointer items-center gap-1 px-0.5', {
             'font-semibold': !isClosed,
           })}
-          title={overflowLabel ? `${showTitle} · ${overflowLabel}` : showTitle}
+          title={tooltip}
         >
           {info.event.allDay ? null : (
             <span
@@ -49,6 +61,7 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
           )}
           {marker && <TaskStatusBadge marker={marker} compact />}
           <span className={cn('flex-1 truncate', isClosed && 'line-through opacity-60')}>{showTitle}</span>
+          {sourceNote}
           {overflowLabel && <span className="sr-only">{overflowLabel}</span>}
           <TaskPriorityBadge priority={taskData?.priority} compact />
           <TaskSizeBadge size={taskData?.size} />
@@ -69,7 +82,7 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
       element = (
         <div
           className={cn('relative h-full cursor-pointer', { 'pr-6': isShowDeadline })}
-          title={overflowLabel ? `${showTitle} · ${overflowLabel}` : undefined}
+          title={noteLabel || overflowLabel ? tooltip : undefined}
         >
           <div
             className={cn('flex items-center gap-1', {
@@ -79,6 +92,7 @@ const TheCalendarEvent = ({ info, overDailyLimit = false }: { info: EventContent
           >
             {marker && <TaskStatusBadge marker={marker} compact />}
             <span className={cn('min-w-0 flex-1 truncate', isClosed && 'line-through opacity-70')}>{showTitle}</span>
+            {sourceNote}
             <TaskSizeBadge size={taskData?.size} />
             <TaskPriorityBadge priority={taskData?.priority} compact />
             {overflowLabel && <span className="sr-only">{overflowLabel}</span>}

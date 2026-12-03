@@ -34,7 +34,7 @@ export const transformPageToProject = (page: AgendaEntityPage, favoritePages: st
   return {
     ...page,
     id: page.uuid,
-    isJournal: page['journal?'],
+    isJournal: page.isJournal ?? page['journal?'],
     isFavorite: favoritePages.includes(page.originalName?.toLocaleLowerCase()),
     bgColor,
   }

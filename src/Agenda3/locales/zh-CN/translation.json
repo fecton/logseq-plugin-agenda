@@ -30,6 +30,8 @@
   "End date must not precede start date": "结束日期不能早于开始日期",
   "Today": "今天",
   "Calendar": "日历",
+  "Journal": "日志",
+  "{{note}} ({{count}} tasks)": "{{note}}（{{count}} 项任务）",
   "Tasks": "任务",
   "Complete": "完成",
   "Complete occurrence": "完成此次任务",

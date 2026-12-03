@@ -30,10 +30,12 @@ const TaskCard = ({
   task,
   compact = false,
   overDailyLimit = false,
+  sourceNote,
 }: {
   task: AgendaTaskWithStartOrDeadline
   compact?: boolean
   overDailyLimit?: boolean
+  sourceNote?: 'heading' | 'card'
 }) => {
   const { t } = useTranslation()
   const currentGraph = useAtomValue(logseqAtom).currentGraph
@@ -117,6 +119,7 @@ const TaskCard = ({
         {
           'task-over-daily-limit ring-2 ring-inset ring-red-900 dark:ring-red-400': overDailyLimit,
           'p-1.5 text-xs': compact,
+          'ml-2': sourceNote === 'heading',
           // 循环任务及多天任务不能拖拽
           'droppable-task-element': canMove && !isMultipleDays && !noStart,
         },
@@ -193,7 +196,10 @@ const TaskCard = ({
           </div>
 
           {/* ========= Group(page or filter) Name ========= */}
-          {!compact && <Group task={task} type={groupType} className="text-current" />}
+          {sourceNote === 'card' && task.project.isJournal && <div className="text-xs">{t('Journal')}</div>}
+          {!compact && (groupType === 'filter' || sourceNote !== 'heading') && (
+            <Group task={task} type={groupType} className="text-current" />
+          )}
         </div>
       </Dropdown>
     </div>

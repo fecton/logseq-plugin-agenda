@@ -393,20 +393,7 @@ export const transformTasksToKanbanTasks = (
       // show recurring task
       if (task.rrule) {
         const rule = showFirstEventInCycleOnly ? { ...task.rrule, count: 1 } : task.rrule
-        // For a date-only rule, expand floating calendar dates just as FullCalendar does.
-        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rule.dtstart)
-        const ruleDate = (date: Dayjs) =>
-          dateOnly ? new Date(`${date.format('YYYY-MM-DD')}T00:00:00Z`) : date.toDate()
-        const rruleInstance = getRRuleInstance(rule, dateOnly ? new Date(rule.dtstart) : undefined)
-        const { start: startDay, end: endDay } = recurrenceRange
-        const end = ruleDate(endDay)
-        const dates = rruleInstance.between(ruleDate(startDay), end, true).filter((date) => date < end)
-        return dates.map((date) => {
-          return {
-            ...task,
-            start: dayjs(dateOnly ? date.toISOString().slice(0, -1) : date),
-          }
-        })
+        return getNativeRepeatStarts(rule, recurrenceRange).map((start) => ({ ...task, start }))
       }
 
       const date = task.start ?? task.deadline?.value
@@ -425,6 +412,17 @@ export function getRRuleInstance(rrule: RRule, dtstart = dayjs(rrule.dtstart).to
     freq: FREQ_ENUM_MAP[rrule.freq],
     dtstart,
   })
+}
+
+export function getNativeRepeatStarts(rule: RRule, range: { start: Dayjs; end: Dayjs }) {
+  // For a date-only rule, expand floating calendar dates just as FullCalendar does.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rule.dtstart)
+  const ruleDate = (date: Dayjs) => (dateOnly ? new Date(`${date.format('YYYY-MM-DD')}T00:00:00Z`) : date.toDate())
+  const end = ruleDate(range.end)
+  return getRRuleInstance(rule, dateOnly ? new Date(rule.dtstart) : undefined)
+    .between(ruleDate(range.start), end, true)
+    .filter((date) => date < end)
+    .map((date) => dayjs(dateOnly ? date.toISOString().slice(0, -1) : date))
 }
 
 /**

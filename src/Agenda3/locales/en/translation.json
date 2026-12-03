@@ -1,6 +1,8 @@
 {
   "Today": "Today",
   "Calendar": "Calendar",
+  "Journal": "Journal",
+  "{{note}} ({{count}} tasks)": "{{note}} ({{count}} tasks)",
   "Tasks": "Tasks",
   "Complete": "Complete",
   "Complete occurrence": "Complete occurrence",
