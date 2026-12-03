@@ -121,7 +121,7 @@ const TaskCard = ({
           'p-1.5 text-xs': compact,
           'ml-2': sourceNote === 'heading',
           // 循环任务及多天任务不能拖拽
-          'droppable-task-element': canMove && !isMultipleDays && !noStart,
+          'droppable-task-element select-none': canMove && !isMultipleDays && !noStart,
         },
         overDailyLimit && styles.dailyLimitCrosshatch,
       )}
