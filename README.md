@@ -58,6 +58,8 @@ When two or more tasks come from the same Logseq page on a day, Tasks puts their
 
 Select a note heading to expand or collapse that group. Use **Expand all** or **Collapse all** in the toolbar to toggle all note groups in the current range. Calendar groups start collapsed and Tasks groups start expanded.
 
+Drag a note group by its heading to move the group to another date in the same view. Calendar accepts group drops in the all-day area. A group can move when every member can move. Timed tasks keep their times and sessions on other dates.
+
 Keyboard shortcuts: **T** switches Tasks/Calendar, **W** toggles Month/Week (selecting Month from other ranges), and **[[** / **]]** navigate periods. Shortcuts are inactive while typing or using a modal. Changing views never edits task blocks.
 
 ## Planned sessions

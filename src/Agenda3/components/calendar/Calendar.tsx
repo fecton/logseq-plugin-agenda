@@ -1,9 +1,10 @@
-import type { DateSelectArg, EventClickArg } from '@fullcalendar/core'
+import type { DateSelectArg, EventClickArg, EventDropArg } from '@fullcalendar/core'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/react'
 import rrulePlugin from '@fullcalendar/rrule'
 import timeGridPlugin from '@fullcalendar/timegrid'
+import { message } from 'antd'
 import clsx from 'clsx'
 import dayjs from 'dayjs'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -24,6 +25,7 @@ import { appAtom } from '@/Agenda3/models/app'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
 import { openEditDialogAtom } from '@/Agenda3/models/editDialog'
 import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
+import { moveNoteGroupAtom } from '@/Agenda3/models/entities/noteGroupMove'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { calendarNoteGroupsAtom } from '@/Agenda3/models/noteGroups'
 // import useTheme from '@/hooks/useTheme'
@@ -54,6 +56,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
   const dateView = useAtomValue(dateViewAtom)
   const overflow = useAtomValue(dailyTaskOverflowAtom)
   const notes = useAtomValue(calendarNoteGroupsAtom)
+  const moveNoteGroup = useSetAtom(moveNoteGroupAtom)
   const { expandedIds, toggleGroup } = noteGroups
   const range = { start: dateView.visibleStart, end: dateView.visibleEnd }
   const calendarView = CALENDAR_VIEW_IDS[dateView.view]
@@ -94,6 +97,23 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
   }, [notes, expandedIds])
   const groupOverDailyLimit = (group: CalendarNoteGroup) =>
     !expandedIds.has(group.event.id) && group.memberTaskIds.some((id) => overflow.get(id)?.includes(group.date))
+
+  const onEventDrop = async (info: EventDropArg) => {
+    const group = notes.groups.get(info.event.id)
+    if (!group) return onEventScheduleUpdate(info)
+    if (!group.event.editable || !info.event.allDay || !info.event.start) return info.revert()
+    try {
+      await moveNoteGroup({
+        from: group.date,
+        to: dayjs(info.event.start).format('YYYY-MM-DD'),
+        noteId: group.project.id,
+        memberTaskIds: group.memberTaskIds,
+      })
+    } catch (error) {
+      info.revert()
+      message.error(t(error instanceof Error ? error.message : 'Could not move the group. Please try again.'))
+    }
+  }
 
   const openEditDialog = useSetAtom(openEditDialogAtom)
   const [createTaskModal, setCreateTaskModal] = useState<
@@ -202,6 +222,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
         plugins={[timeGridPlugin, interactionPlugin, dayGridPlugin, rrulePlugin]}
         eventTimeFormat={FULL_CALENDAR_24HOUR_FORMAT}
         slotLabelFormat={FULL_CALENDAR_24HOUR_FORMAT}
+        eventAllow={({ allDay }, event) => !event?.extendedProps.agendaNoteGroup || allDay}
         // drag external kanban element to calendar
         eventReceive={(info) => {
           void onEventScheduleUpdate(info, true)
@@ -214,7 +235,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
         }}
         // drag move
         eventDrop={(info) => {
-          void onEventScheduleUpdate(info)
+          void onEventDrop(info)
           track('Calendar: Move Event', { calendarView: info.view.type })
         }}
         // click event
@@ -251,6 +272,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
                 taskCount={group.taskCount}
                 expanded={expandedIds.has(event.id)}
                 overDailyLimit={groupOverDailyLimit(group)}
+                canDrag={group.event.editable}
                 onToggle={() => toggleGroup(event.id)}
                 className="px-0.5"
               />

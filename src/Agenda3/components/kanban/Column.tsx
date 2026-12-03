@@ -16,6 +16,7 @@ import TaskDayList from './TaskDayList'
 export type ColumnProps = {
   column: KanbanDay
   noteGroups: NoteGroupExpansion
+  onMoveGroup?: (id: string, date: string) => Promise<void>
   accountingTasks?: AgendaEntity[]
   compact?: boolean
   muted?: boolean
@@ -23,6 +24,7 @@ export type ColumnProps = {
 export default function Column({
   column,
   noteGroups,
+  onMoveGroup,
   accountingTasks = column.tasks,
   compact = false,
   muted = false,
@@ -85,7 +87,13 @@ export default function Column({
         estimatedTime={totals.estimatedMinutes}
         compact={compact}
       />
-      <TaskDayList day={day} rows={compact ? previewRows : rows} compact={compact} noteGroups={noteGroups} />
+      <TaskDayList
+        day={day}
+        rows={compact ? previewRows : rows}
+        compact={compact}
+        noteGroups={noteGroups}
+        onMoveGroup={onMoveGroup}
+      />
       {compact && hiddenCount > 0 ? (
         <Popover
           trigger="click"
@@ -108,7 +116,7 @@ export default function Column({
               aria-label={t('All tasks for {{date}}', { date })}
               className="flex max-h-[60vh] w-[300px] flex-col overflow-y-auto"
             >
-              <TaskDayList day={day} rows={rows} noteGroups={noteGroups} />
+              <TaskDayList day={day} rows={rows} noteGroups={noteGroups} onMoveGroup={onMoveGroup} />
             </section>
           }
         >

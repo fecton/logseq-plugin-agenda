@@ -162,3 +162,8 @@ export function serializeTaskWrite<T>(id: string, write: () => Promise<T>): Prom
     .catch(() => undefined)
   return next
 }
+
+export function serializeTaskWrites<T>(ids: readonly string[], write: () => Promise<T>): Promise<T> {
+  // Acquire shared task locks in the same order for overlapping group moves.
+  return [...new Set(ids)].sort().reduceRight((next, id) => () => serializeTaskWrite(id, next), write)()
+}

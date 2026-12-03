@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, GripVertical } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { getSourceNoteLabel } from '@/Agenda3/helpers/sourceNote'
@@ -10,6 +10,7 @@ export default function NoteGroupButton({
   taskCount,
   expanded,
   overDailyLimit,
+  canDrag = false,
   onToggle,
   className,
 }: {
@@ -17,6 +18,7 @@ export default function NoteGroupButton({
   taskCount: number
   expanded: boolean
   overDailyLimit: boolean
+  canDrag?: boolean
   onToggle: () => void
   className?: string
 }) {
@@ -29,10 +31,11 @@ export default function NoteGroupButton({
       type="button"
       aria-expanded={expanded}
       aria-label={accessibleLabel}
-      title={overDailyLimit ? accessibleLabel : label}
+      title={canDrag ? `${accessibleLabel} · ${t('Drag to move group')}` : overDailyLimit ? accessibleLabel : label}
       className={cn(
         `flex w-full min-w-0 items-center gap-1 text-left font-semibold focus-visible:outline focus-visible:outline-1
         focus-visible:-outline-offset-1`,
+        canDrag && 'cursor-grab select-none active:cursor-grabbing',
         className,
       )}
       onClick={(event) => {
@@ -43,6 +46,7 @@ export default function NoteGroupButton({
       <ChevronRight className={cn('h-3 w-3 shrink-0', { 'rotate-90': expanded })} aria-hidden />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span>{taskCount}</span>
+      {canDrag && <GripVertical className="h-3 w-3 shrink-0" aria-hidden />}
     </button>
   )
 }

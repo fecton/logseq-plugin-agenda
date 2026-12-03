@@ -55,16 +55,10 @@ const insertScheduled = (content: string, scheduled: string) => {
   return [firstLine, scheduled, ...restLines].join('\n')
 }
 
-/**
- * Change scheduling only; estimates can only be changed through task editing.
- */
-export const updateBlockDateInfo = async (
-  dateInfo: { uuid: string; allDay: boolean; start: Dayjs; end?: Dayjs },
-  validateSchedule?: ScheduleValidator,
-) => {
-  const { uuid, allDay, start } = dateInfo
-  const originalBlock = await logseq.Editor.getBlock(uuid)
-  if (!originalBlock) return Promise.reject(new Error('Block not found'))
+type BlockDateChange = { allDay: boolean; start: Dayjs; end?: Dayjs }
+
+export function buildBlockDateUpdate(originalBlock: BlockEntity, dateInfo: BlockDateChange) {
+  const { allDay, start } = dateInfo
   const existingDrawer = parseAgendaDrawer(originalBlock.content)
   if (existingDrawer?.sessionsError) throw new Error(existingDrawer.sessionsError)
   if (existingDrawer?.recurrenceError) throw new Error(existingDrawer.recurrenceError)
@@ -91,9 +85,19 @@ export const updateBlockDateInfo = async (
     const previousDate = /^SCHEDULED: <(\d{4}-\d{2}-\d{2})/m.exec(originalBlock.content)?.[1]
     if (previousEnd && previousDate) drawer.end = start.add(previousEnd.diff(dayjs(previousDate), 'day'), 'day')
   }
-  const newContent2 = updateBlockAgendaDrawer(newContent, drawer)
-  if (validateSchedule) await checkBlockSchedule(originalBlock, newContent2, validateSchedule)
-  await logseq.Editor.updateBlock(uuid, newContent2)
+  return updateBlockAgendaDrawer(newContent, drawer)
+}
+
+/** Change scheduling only; estimates can only be changed through task editing. */
+export const updateBlockDateInfo = async (
+  { uuid, ...dateInfo }: BlockDateChange & { uuid: string },
+  validateSchedule?: ScheduleValidator,
+) => {
+  const originalBlock = await logseq.Editor.getBlock(uuid)
+  if (!originalBlock) throw new Error('Block not found')
+  const content = buildBlockDateUpdate(originalBlock, dateInfo)
+  if (validateSchedule) await checkBlockSchedule(originalBlock, content, validateSchedule)
+  await logseq.Editor.updateBlock(uuid, content)
   return logseq.Editor.getBlock(uuid)
 }
 
@@ -149,6 +153,15 @@ function writeRecurringSchedule(content: string, sessions: PlannedSession[], rec
   })
 }
 
+export function buildBlockSessionsUpdate(block: BlockEntity, operation: SessionOperation) {
+  const task = readBlockSessionTask(block)
+  if (task.recurrenceError) throw new Error(task.recurrenceError)
+  if (task.recurrence && operation.type !== 'remove')
+    throw new Error('Use the task editor to change the recurring schedule.')
+  const sessions = applySessionOperation(task, operation)
+  return { task, content: writeRecurringSchedule(block.content, sessions, task.recurrence) }
+}
+
 export async function updateBlockSessions(
   uuid: string,
   operation: SessionOperation,
@@ -156,12 +169,7 @@ export async function updateBlockSessions(
 ) {
   const block = await logseq.Editor.getBlock(uuid)
   if (!block) throw new Error('Block not found')
-  const task = readBlockSessionTask(block)
-  if (task.recurrenceError) throw new Error(task.recurrenceError)
-  if (task.recurrence && operation.type !== 'remove')
-    throw new Error('Use the task editor to change the recurring schedule.')
-  const sessions = applySessionOperation(task, operation)
-  const content = writeRecurringSchedule(block.content, sessions, task.recurrence)
+  const { task, content } = buildBlockSessionsUpdate(block, operation)
   if (validateSchedule) await checkBlockSchedule(block, content, validateSchedule, task)
   await logseq.Editor.updateBlock(uuid, content)
   return logseq.Editor.getBlock(uuid)

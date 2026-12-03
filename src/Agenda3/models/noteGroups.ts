@@ -40,6 +40,4 @@ export const kanbanDaysAtom = atom((get) => {
 })
 
 export const calendarNoteGroupIdsAtom = atom((get) => [...get(calendarNoteGroupsAtom).groups.keys()])
-export const kanbanNoteGroupIdsAtom = atom((get) =>
-  get(kanbanDaysAtom).flatMap(({ rows }) => rows.filter((row) => 'project' in row).map((row) => row.id)),
-)
+export const kanbanNoteGroupIdsAtom = atom((get) => get(kanbanDaysAtom).flatMap(({ groups }) => [...groups.keys()]))

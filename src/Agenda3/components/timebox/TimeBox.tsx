@@ -70,17 +70,17 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
   const onEventScheduleUpdate = useSessionScheduling(validateSchedule)
   const recentTasks = useAtomValue(calendarTasksAtom)
   const entities = useAtomValue(agendaEntitiesAtom)
-  const eventAllow: CalendarOptions['eventAllow'] =
-    hours &&
-    (({ start, end, allDay }, event) => {
-      if (allDay) return false
-      // External cards can have a preview duration that differs from the next saved session.
-      const cardTask =
-        event && !event.start && !event.extendedProps.rawBlock && !event.extendedProps.eventKind
-          ? entities.find(({ id }) => id === event.id)
-          : undefined
-      return hours.allows(start, cardTask ? dayjs(start).add(nextSessionDuration(cardTask), 'minute').toDate() : end)
-    })
+  const eventAllow: CalendarOptions['eventAllow'] = ({ start, end, allDay }, event) => {
+    if (event?.extendedProps.agendaNoteGroup) return false
+    if (!hours) return true
+    if (allDay) return false
+    // External cards can have a preview duration that differs from the next saved session.
+    const cardTask =
+      event && !event.start && !event.extendedProps.rawBlock && !event.extendedProps.eventKind
+        ? entities.find(({ id }) => id === event.id)
+        : undefined
+    return hours.allows(start, cardTask ? dayjs(start).add(nextSessionDuration(cardTask), 'minute').toDate() : end)
+  }
   const now = dayjs()
   const [visibleDate, setVisibleDate] = useAtom(timeBoxDayAtom)
   const initialDate = useRef(visibleDate ?? now.format('YYYY-MM-DD'))

@@ -1,8 +1,9 @@
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useRef } from 'react'
 
 import type { NoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import { dateViewAtom } from '@/Agenda3/models/dateView'
+import { moveNoteGroupAtom } from '@/Agenda3/models/entities/noteGroupMove'
 import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { kanbanDaysAtom } from '@/Agenda3/models/noteGroups'
 import { settingsAtom } from '@/Agenda3/models/settings'
@@ -14,12 +15,19 @@ export default function KanBan({ noteGroups }: { noteGroups: NoteGroupExpansion 
   const settings = useAtomValue(settingsAtom)
   const range = useAtomValue(dateViewAtom)
   const days = useAtomValue(kanbanDaysAtom)
+  const moveNoteGroup = useSetAtom(moveNoteGroupAtom)
   const allTasks = useAtomValue(calendarTasksAtom)
   const container = useRef<HTMLDivElement>(null)
   const hideCompleted = settings.viewOptions?.hideCompleted
   const accountingTasks = allTasks.filter((task) => !hideCompleted || task.status === 'todo')
   const month = range.view === 'month'
   const visibleStart = range.visibleStart.valueOf()
+  const onMoveGroup = async (id: string, to: string) => {
+    const source = days.find(({ groups }) => groups.has(id))
+    const group = source?.groups.get(id)
+    if (!source || !group?.canMove) throw new Error('A task in this group changed. Refresh Agenda and try again.')
+    await moveNoteGroup({ from: source.date, to, noteId: group.project.id, memberTaskIds: group.memberTaskIds })
+  }
   useEffect(() => {
     container.current?.scrollTo?.({ left: 0, top: 0 })
   }, [range.view, visibleStart])
@@ -46,6 +54,7 @@ export default function KanBan({ noteGroups }: { noteGroups: NoteGroupExpansion 
             compact={month}
             muted={month && !column.day.isSame(range.start, 'month')}
             noteGroups={noteGroups}
+            onMoveGroup={onMoveGroup}
           />
         ))}
       </div>

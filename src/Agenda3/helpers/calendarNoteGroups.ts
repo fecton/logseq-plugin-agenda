@@ -4,6 +4,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import type { CalendarEvent } from '@/types/fullcalendar'
 import type { AgendaProject } from '@/types/project'
 
+import { canMoveTaskWithGroup } from './noteGroupMove'
 import { getNoteGroupKey, getSourceNoteId, getSourceNoteLabel, getSourceTaskId } from './sourceNote'
 import { getNativeRepeatStarts } from './task'
 import type { SessionRange } from './taskRecurrence'
@@ -99,8 +100,10 @@ export function indexCalendarNoteGroups(events: CalendarEvent[], range: SessionR
         title: getSourceNoteLabel(project),
         start: date,
         allDay: true,
-        editable: false,
+        editable: members.every((member) => member.editable && canMoveTaskWithGroup(member.extendedProps)),
+        durationEditable: false,
         interactive: false,
+        extendedProps: { agendaNoteGroup: true },
       },
       date,
       project,
