@@ -1,5 +1,5 @@
 import { LeftOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons'
-import type { CalendarOptions, EventInput } from '@fullcalendar/core'
+import type { CalendarOptions } from '@fullcalendar/core'
 import interactionPlugin from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/react'
 import rrulePlugin from '@fullcalendar/rrule'
@@ -25,6 +25,7 @@ import { dailyTaskOverflowAtom, timeBoxDayAtom } from '@/Agenda3/models/entities
 import { calendarTasksAtom } from '@/Agenda3/models/entities/tasks'
 import { cn } from '@/util/util'
 
+import { BlockedPeriodLabel, getBlockedPeriodEvents } from '../calendar/BlockedPeriod'
 import TaskModal from '../modals/TaskModal'
 import { type CreateTaskForm } from '../modals/TaskModal/useCreate'
 import TheCalendarEvent from './TheCalendarEvent'
@@ -43,20 +44,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
   const [editingHours, setEditingHours] = useState(false)
   const savedHours = useMemo(() => readWorkingHours(settings.timeBoxWorkingHours), [settings.timeBoxWorkingHours])
   const hours = useMemo(() => getWorkingHours(savedHours), [savedHours])
-  const blockedEvents = useMemo<EventInput[]>(
-    () =>
-      (hours?.blockedPeriods ?? []).map(({ day, start, end, label }) => ({
-        title: label,
-        daysOfWeek: [day],
-        startTime: start,
-        endTime: end,
-        display: 'background',
-        backgroundColor: 'transparent',
-        classNames: [s.nonWorkingPeriod],
-        editable: false,
-      })),
-    [hours],
-  )
+  const blockedEvents = useMemo(() => getBlockedPeriodEvents(hours), [hours])
   const validateSchedule = useMemo(
     () =>
       hours &&
@@ -234,11 +222,7 @@ const TimeBox = ({ onChangeType }: { onChangeType?: () => void }) => {
         }
         eventContent={(info) =>
           info.event.display === 'background' ? (
-            info.event.title && (
-              <span className="block truncate px-2 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-                {info.event.title}
-              </span>
-            )
+            <BlockedPeriodLabel title={info.event.title} />
           ) : (
             <TheCalendarEvent
               info={info}

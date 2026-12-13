@@ -703,7 +703,7 @@ function Controls() {
         <button
           key={view}
           onClick={() =>
-            setSettings({ isInitialized: true, general: { startOfWeek: 0 }, viewOptions: { dateRange: view } })
+            setSettings((settings) => ({ ...settings, viewOptions: { ...settings.viewOptions, dateRange: view } }))
           }
         >
           {view}
@@ -731,6 +731,92 @@ test('installed Calendar engine shows the same dates as Tasks in every range aft
     const actual = Array.from(container.querySelectorAll(selector)).map((el) => el.getAttribute('data-date'))
     expect(actual).toEqual(getDateView(view, anchor, 0).days.map((day) => day.format('YYYY-MM-DD')))
   }
+})
+
+test('Calendar shows Time Box blocked periods across hourly views without blocking task editing', () => {
+  // FullCalendar measures the time grid before it renders background events.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2400)
+  const friday = '2026-11-27'
+  const saturday = '2026-11-28'
+  const work = { name: 'Work', preset: 'workdays' as const, customDays: [], start: '09:00', end: '12:00' }
+  const sleep = { name: 'Sleep', preset: 'custom' as const, customDays: [5], start: '22:00', end: '06:00' }
+  const hours = {
+    ...DEFAULT_WORKING_HOURS,
+    enabled: true,
+    ranges: [{ start: '08:00', end: '18:00' }],
+    blockedActivities: [work, sleep],
+  }
+  const task = scheduledTask('Existing session', dayjs(`${friday}T10:00`), { allDay: false })
+
+  function HoursControls() {
+    const setSettings = useSetAtom(settingsAtom)
+    return (
+      <button
+        onClick={() =>
+          setSettings((settings) => ({
+            ...settings,
+            timeBoxWorkingHours: JSON.stringify({
+              ...hours,
+              enabled: false,
+              blockedActivities: [{ ...work, name: 'Office' }, sleep],
+            }),
+          }))
+        }
+      >
+        Update working hours
+      </button>
+    )
+  }
+
+  const { container } = render(
+    <Provider
+      initialValues={[
+        [appAtom, { view: 'calendar', anchorDate: friday, rightSidebarFolded: true, sidebarType: 'backlog' }],
+        [agendaEntitiesAtom, [task]],
+        [
+          settingsAtom,
+          {
+            isInitialized: true,
+            general: { startOfWeek: 1 },
+            viewOptions: { dateRange: 'day' },
+            timeBoxWorkingHours: JSON.stringify(hours),
+          },
+        ],
+      ]}
+    >
+      <Controls />
+      <HoursControls />
+      <Calendar />
+      <EditDialogHost />
+    </Provider>,
+  )
+  const blockedLabels = (date: string) =>
+    Array.from(container.querySelectorAll(`.fc-timegrid-col[data-date="${date}"] .fc-bg-event`), (event) =>
+      event.textContent?.trim(),
+    ).sort()
+
+  expect(blockedLabels(friday)).toEqual(['', '', 'Sleep', 'Work'])
+  expect(container.querySelector('.fc-timegrid-slot[data-time="00:00:00"]')).toBeInTheDocument()
+  expect(container.querySelector('.fc-timegrid-slot[data-time="23:30:00"]')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('Work'))
+  expect(modalOpened).not.toHaveBeenCalled()
+  const existingSession = screen.getByText('Existing session')
+  expect(existingSession.closest('.fc-timegrid-event')).toHaveClass('fc-event-draggable')
+  fireEvent.click(existingSession)
+  expect(modalOpened).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: 'edit', initialTaskData: expect.objectContaining({ id: task.id }) }),
+  )
+
+  for (const view of ['threeDays', 'workWeek', 'week'] as const) {
+    fireEvent.click(screen.getByRole('button', { name: view }))
+    expect(blockedLabels(friday)).toEqual(['', '', 'Sleep', 'Work'])
+    expect(blockedLabels(saturday)).toEqual(view === 'workWeek' ? [] : ['', 'Sleep'])
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'month' }))
+  expect(container.querySelector('.fc-bg-event')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'day' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Update working hours' }))
+  expect(blockedLabels(friday)).toEqual(['Office', 'Sleep'])
 })
 
 test('Calendar and Time Box open the source series from later occurrences as their dates change', () => {

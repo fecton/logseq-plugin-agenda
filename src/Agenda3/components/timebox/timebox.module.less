@@ -1,13 +1,4 @@
 .fullCalendarTimeBox {
-  --non-working-hatch: rgb(71 85 105 / 16%);
-
-  :global(.fc) .nonWorkingPeriod {
-    opacity: 1;
-    pointer-events: none;
-    background-image: repeating-linear-gradient(45deg, var(--non-working-hatch) 0 1px, transparent 1px 8px),
-      repeating-linear-gradient(-45deg, var(--non-working-hatch) 0 1px, transparent 1px 8px);
-  }
-
   :global {
     .fc {
       flex: 1;
@@ -38,8 +29,6 @@
 
 :global(.dark) {
   .fullCalendarTimeBox {
-    --non-working-hatch: rgb(203 213 225 / 17%);
-
     :global {
       .fc-timegrid-body .fc-timegrid-slots {
         tr {

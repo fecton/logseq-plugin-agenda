@@ -1,0 +1,14 @@
+.blockedPeriod {
+  --non-working-hatch: rgb(71 85 105 / 16%);
+}
+
+:global(.dark) .blockedPeriod {
+  --non-working-hatch: rgb(203 213 225 / 17%);
+}
+
+:global(.fc) .blockedPeriod:global(.fc-bg-event) {
+  opacity: 1;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(45deg, var(--non-working-hatch) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, var(--non-working-hatch) 0 1px, transparent 1px 8px);
+}

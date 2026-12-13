@@ -19,6 +19,7 @@ import { navToLogseqBlock } from '@/Agenda3/helpers/logseq'
 import { isLogseqRepeating } from '@/Agenda3/helpers/nativeRepeat'
 import { getNoteGroupKey, getSourceNoteId, getSourceNoteLabel } from '@/Agenda3/helpers/sourceNote'
 import { track } from '@/Agenda3/helpers/umami'
+import { getWorkingHours, readWorkingHours } from '@/Agenda3/helpers/workingHours'
 import type { NoteGroupExpansion } from '@/Agenda3/hooks/useNoteGroupExpansion'
 import useSessionScheduling, { captureSessionLeave } from '@/Agenda3/hooks/useSessionScheduling'
 import { appAtom } from '@/Agenda3/models/app'
@@ -28,6 +29,7 @@ import { dailyTaskOverflowAtom } from '@/Agenda3/models/entities/needsReview'
 import { moveNoteGroupAtom } from '@/Agenda3/models/entities/noteGroupMove'
 import { logseqAtom } from '@/Agenda3/models/logseq'
 import { calendarNoteGroupsAtom } from '@/Agenda3/models/noteGroups'
+import { settingsAtom } from '@/Agenda3/models/settings'
 // import useTheme from '@/hooks/useTheme'
 import type { AgendaEntity } from '@/types/entity'
 import { cn } from '@/util/util'
@@ -35,6 +37,7 @@ import { cn } from '@/util/util'
 import NoteGroupButton from '../NoteGroupButton'
 import TaskModal from '../modals/TaskModal'
 import { type CreateTaskForm } from '../modals/TaskModal/useCreate'
+import { BlockedPeriodLabel, getBlockedPeriodEvents } from './BlockedPeriod'
 import TheCalendarEvent from './TheCalendarEvent'
 import WeekNumber from './WeekNumber'
 import s from './calendar.module.less'
@@ -56,20 +59,26 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
   const dateView = useAtomValue(dateViewAtom)
   const overflow = useAtomValue(dailyTaskOverflowAtom)
   const notes = useAtomValue(calendarNoteGroupsAtom)
+  const { timeBoxWorkingHours } = useAtomValue(settingsAtom)
   const moveNoteGroup = useSetAtom(moveNoteGroupAtom)
   const { expandedIds, toggleGroup } = noteGroups
   const range = { start: dateView.visibleStart, end: dateView.visibleEnd }
   const calendarView = CALENDAR_VIEW_IDS[dateView.view]
   const displayStart = dateView.start.format('YYYY-MM-DD')
   const startingDay = dateView.view === 'workWeek' ? 1 : dateView.firstDay
+  const blockedEvents = useMemo(
+    () => getBlockedPeriodEvents(getWorkingHours(readWorkingHours(timeBoxWorkingHours))),
+    [timeBoxWorkingHours],
+  )
   const calendarEvents = useMemo(
     () => [
       ...notes.entries
         .filter(({ groupKey }) => !groupKey || expandedIds.has(groupKey) || !notes.groups.has(groupKey))
         .map(({ event }) => event),
       ...Array.from(notes.groups.values(), ({ event }) => event),
+      ...(dateView.view === 'month' ? [] : blockedEvents),
     ],
-    [notes, expandedIds],
+    [notes, expandedIds, dateView.view, blockedEvents],
   )
   const eventOrder = useMemo(() => {
     if (!expandedIds.size) return 'start,-duration,allDay,title'
@@ -240,7 +249,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
         }}
         // click event
         eventClick={(info) => {
-          if (notes.groups.has(info.event.id)) return
+          if (info.event.display === 'background' || notes.groups.has(info.event.id)) return
           if (info.jsEvent?.ctrlKey) {
             onEventCtrlClick(info)
           } else {
@@ -264,6 +273,7 @@ const Calendar = ({ noteGroups }: { noteGroups: NoteGroupExpansion }) => {
         }}
         eventContent={(info) => {
           const { event } = info
+          if (event.display === 'background') return <BlockedPeriodLabel title={event.title} />
           const group = notes.groups.get(event.id)
           if (group) {
             return (
