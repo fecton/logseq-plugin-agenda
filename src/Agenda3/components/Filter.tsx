@@ -1,5 +1,6 @@
-import { Badge, Dropdown } from 'antd'
-import React, { useState } from 'react'
+import { Badge, Checkbox, Dropdown } from 'antd'
+import { type ComponentRef, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FiFilter } from 'react-icons/fi'
 import { IoMdCheckmark } from 'react-icons/io'
 
@@ -10,8 +11,12 @@ import { cn } from '@/util/util'
 import SettingsModal from './modals/SettingsModal'
 
 const Filter = () => {
+  const { t } = useTranslation()
   const { settings, setSettings } = useSettings()
   const [open, setOpen] = useState(false)
+  const hideDoneCheckbox = useRef<ComponentRef<typeof Checkbox>>(null)
+  const hideCompleted = settings.viewOptions?.hideCompleted ?? false
+  const activeCount = (settings.selectedFilters?.length ?? 0) + Number(hideCompleted)
 
   const onClickItem = (filter: IFilter) => {
     const { id } = filter
@@ -28,13 +33,29 @@ const Filter = () => {
 
   return (
     <Dropdown
+      autoFocus
       trigger={['click']}
       placement="bottomRight"
       open={open}
       onOpenChange={setOpen}
       dropdownRender={() => {
         return (
-          <div className="rounded-md bg-white shadow-lg dark:bg-[#333]">
+          <div
+            className="rounded-md bg-white shadow-lg dark:bg-[#333]"
+            tabIndex={-1}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget) hideDoneCheckbox.current?.focus()
+            }}
+          >
+            <div className="border-b px-4 py-2" title={t('Hide completed and canceled tasks')}>
+              <Checkbox
+                ref={hideDoneCheckbox}
+                checked={hideCompleted}
+                onChange={(event) => setSettings('viewOptions.hideCompleted', event.target.checked)}
+              >
+                {t('Hide done')}
+              </Checkbox>
+            </div>
             {settings.filters?.length ? (
               <div className="flex flex-col gap-1 border-b px-2 py-2">
                 {settings.filters.map((filter) => {
@@ -43,7 +64,8 @@ const Filter = () => {
                     <div
                       key={filter.id}
                       className={cn(
-                        'flex min-w-[120px] cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 hover:bg-gray-300 dark:bg-[#333] dark:hover:bg-[#555]',
+                        `flex min-w-[120px] cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 hover:bg-gray-300 dark:bg-[#333]
+                        dark:hover:bg-[#555]`,
                         {
                           'bg-gray-200 dark:bg-[#444]': isSelected,
                         },
@@ -72,11 +94,11 @@ const Filter = () => {
         )
       }}
     >
-      <div className="flex items-center">
-        <Badge count={settings.selectedFilters?.length} size="small" color="#60A5FA">
-          <FiFilter className="cursor-pointer text-lg" />
+      <button type="button" className="flex items-center" aria-label={t('Filters')} aria-expanded={open}>
+        <Badge count={activeCount} size="small" color="#60A5FA">
+          <FiFilter aria-hidden="true" className="text-lg" />
         </Badge>
-      </div>
+      </button>
     </Dropdown>
   )
 }

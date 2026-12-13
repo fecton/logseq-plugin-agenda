@@ -14,6 +14,7 @@ import type { AgendaEntity } from '@/types/entity'
 import { TASK_MARKERS } from '@/types/taskStatus'
 
 import Backlog from '../Backlog'
+import Filter from '../Filter'
 import MainArea from '../MainArea'
 import NeedsReview from '../NeedsReview'
 import TaskStatusBadge from '../TaskStatusBadge'
@@ -445,7 +446,7 @@ test('all seven status badges use distinct colors and icon shapes with readable 
   expect(badges.map((badge) => badge.textContent)).toEqual([...TASK_MARKERS])
 })
 
-test('Kanban changes the saved status across dated views, and the visibility option hides canceled tasks', async () => {
+test('Kanban changes the saved status across dated views, and Hide done filters closed tasks', async () => {
   const today = dayjs().hour(11).startOf('hour')
   const content = `DOING Dated task\nSCHEDULED: <${today.format('YYYY-MM-DD ddd HH:mm')}>\nnotes:: keep`
   const block = {
@@ -493,25 +494,25 @@ test('Kanban changes the saved status across dated views, and the visibility opt
     showTitle: 'Backlog task',
     rawBlock: { ...task.rawBlock, marker: 'WAITING' },
   }
+  const done = scheduledTask('Done task', today.add(2, 'hour'), {
+    allDay: false,
+    status: 'done',
+    rawBlock: { ...task.rawBlock, uuid: 'done', marker: 'DONE' },
+  })
+  const todo = scheduledTask('Open task', today.subtract(2, 'hour'), {
+    allDay: false,
+    rawBlock: { ...task.rawBlock, uuid: 'open', marker: 'TODO' },
+    project: { ...workNote, id: 'another-note', originalName: 'Another note' },
+  })
   const settings = { isInitialized: true, viewOptions: { dateRange: 'day' as const } }
-  function Visibility() {
-    const setSettings = useSetAtom(settingsAtom)
-    return (
-      <button
-        onClick={() => setSettings({ ...settings, viewOptions: { ...settings.viewOptions, hideCompleted: true } })}
-      >
-        Hide closed tasks
-      </button>
-    )
-  }
   const { container } = render(
     <Provider
       initialValues={[
-        [agendaEntitiesAtom, [task, unscheduled, pending]],
+        [agendaEntitiesAtom, [task, unscheduled, pending, done, todo]],
         [settingsAtom, settings],
       ]}
     >
-      <Visibility />
+      <Filter />
       <KanBan />
       <Calendar />
       <TimeBox />
@@ -567,8 +568,16 @@ test('Kanban changes the saved status across dated views, and the visibility opt
   expect(card).not.toHaveClass('bg-blue-100')
   expect(block.content).toBe(content.replace('DOING', 'CANCELED'))
   expect(modalOpened).not.toHaveBeenCalled()
-  fireEvent.click(boards.getByRole('button', { name: 'Hide closed tasks' }))
+  expect(boards.getAllByLabelText('Status: DONE')).toHaveLength(3)
+  fireEvent.click(boards.getByRole('button', { name: 'Filters' }))
+  const hideDone = await screen.findByRole('checkbox', { name: 'Hide done' })
+  fireEvent.click(hideDone)
   expect(boards.queryByLabelText('Status: CANCELED')).toBeNull()
+  expect(boards.queryByLabelText('Status: DONE')).toBeNull()
+  expect(boards.getAllByLabelText('Status: TODO')).toHaveLength(3)
+  fireEvent.click(hideDone)
+  expect(boards.getAllByLabelText('Status: CANCELED')).toHaveLength(3)
+  expect(boards.getAllByLabelText('Status: DONE')).toHaveLength(3)
 })
 
 test('a saved move onto a full day updates every view and turning the limit off clears overflow', async () => {

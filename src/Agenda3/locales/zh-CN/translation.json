@@ -95,6 +95,7 @@
   "Only Show First Event In Cycle": "只显示循环任务周期中的第一个事件",
   "Show Time Log": "显示时间日志",
   "Filters": "过滤器",
+  "Hide done": "隐藏已完成任务",
   "Create Filter": "创建过滤器",
   "Edit Filter": "编辑过滤器",
   "Filter Color": "过滤器颜色",

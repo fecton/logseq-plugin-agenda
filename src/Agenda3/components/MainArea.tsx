@@ -178,7 +178,7 @@ const MultipleView = ({ className }: { className?: string }) => {
             options={VIEWS}
             onChange={(view) => onClickAppViewChange(view as App['view'])}
           />
-          {settings.filters?.length ? <Filter /> : null}
+          <Filter />
           {settings.ics?.repo && settings.ics?.token ? <UploadIcs className="cursor-pointer text-lg" /> : null}
           <SettingsModal initialTab="general">
             <FiSettings className="cursor-pointer text-lg" onClick={() => track('Settings Button')} />
