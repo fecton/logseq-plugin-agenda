@@ -94,7 +94,12 @@ const Filter = () => {
         )
       }}
     >
-      <button type="button" className="flex items-center" aria-label={t('Filters')} aria-expanded={open}>
+      <button
+        type="button"
+        className="flex !appearance-none items-center border-0 !bg-transparent p-0"
+        aria-label={t('Filters')}
+        aria-expanded={open}
+      >
         <Badge count={activeCount} size="small" color="#60A5FA">
           <FiFilter aria-hidden="true" className="text-lg" />
         </Badge>
